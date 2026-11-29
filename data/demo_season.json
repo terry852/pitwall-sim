@@ -1,0 +1,369 @@
+{
+  "_note": "All teams, drivers and the track are fictional. Numbers are uncalibrated starting points; run calibrate/fastf1_compare.py to replace them with values derived from real timing data.",
+  "track": {
+    "name": "Demo Grand Prix Circuit",
+    "length_m": 5400,
+    "laps": 57,
+    "base_lap_s": 91.0,
+    "pit_loss_s": 22.0,
+    "pit_loss_sc_factor": 0.55,
+    "overtake_difficulty": 0.45,
+    "drs_zones": 2,
+    "sc_prob_per_lap": 0.009,
+    "weights": {
+      "low_speed": 0.35,
+      "high_speed": 0.3,
+      "straight": 0.25,
+      "traction": 0.1
+    },
+    "tyre_severity": 1.0,
+    "fuel_start_kg": 100.0,
+    "fuel_burn_kg_per_lap": 1.72,
+    "fuel_effect_s_per_kg": 0.032
+  },
+  "compounds": {
+    "S": {
+      "offset_s": -0.65,
+      "deg_s_per_lap": 0.085,
+      "cliff_lap": 17,
+      "cliff_s_per_lap2": 0.045
+    },
+    "M": {
+      "offset_s": 0.0,
+      "deg_s_per_lap": 0.055,
+      "cliff_lap": 27,
+      "cliff_s_per_lap2": 0.035
+    },
+    "H": {
+      "offset_s": 0.45,
+      "deg_s_per_lap": 0.035,
+      "cliff_lap": 40,
+      "cliff_s_per_lap2": 0.025
+    }
+  },
+  "teams": {
+    "Vortex": {
+      "low_speed": 0.92,
+      "high_speed": 0.95,
+      "straight": 0.9,
+      "traction": 0.93,
+      "tyre_kindness": 0.9,
+      "reliability": 0.985,
+      "pit_crew": 0.95
+    },
+    "Helix": {
+      "low_speed": 0.93,
+      "high_speed": 0.9,
+      "straight": 0.88,
+      "traction": 0.92,
+      "tyre_kindness": 0.94,
+      "reliability": 0.985,
+      "pit_crew": 0.93
+    },
+    "Kestrel": {
+      "low_speed": 0.88,
+      "high_speed": 0.92,
+      "straight": 0.93,
+      "traction": 0.88,
+      "tyre_kindness": 0.86,
+      "reliability": 0.975,
+      "pit_crew": 0.92
+    },
+    "Aurora": {
+      "low_speed": 0.9,
+      "high_speed": 0.86,
+      "straight": 0.89,
+      "traction": 0.91,
+      "tyre_kindness": 0.88,
+      "reliability": 0.98,
+      "pit_crew": 0.9
+    },
+    "Meridian": {
+      "low_speed": 0.86,
+      "high_speed": 0.88,
+      "straight": 0.91,
+      "traction": 0.86,
+      "tyre_kindness": 0.85,
+      "reliability": 0.975,
+      "pit_crew": 0.88
+    },
+    "Titan": {
+      "low_speed": 0.84,
+      "high_speed": 0.85,
+      "straight": 0.86,
+      "traction": 0.85,
+      "tyre_kindness": 0.88,
+      "reliability": 0.97,
+      "pit_crew": 0.86
+    },
+    "Nova": {
+      "low_speed": 0.85,
+      "high_speed": 0.83,
+      "straight": 0.84,
+      "traction": 0.86,
+      "tyre_kindness": 0.84,
+      "reliability": 0.97,
+      "pit_crew": 0.87
+    },
+    "Orion": {
+      "low_speed": 0.82,
+      "high_speed": 0.84,
+      "straight": 0.87,
+      "traction": 0.82,
+      "tyre_kindness": 0.83,
+      "reliability": 0.965,
+      "pit_crew": 0.85
+    },
+    "Falcon": {
+      "low_speed": 0.81,
+      "high_speed": 0.81,
+      "straight": 0.83,
+      "traction": 0.83,
+      "tyre_kindness": 0.86,
+      "reliability": 0.965,
+      "pit_crew": 0.84
+    },
+    "Zenith": {
+      "low_speed": 0.8,
+      "high_speed": 0.8,
+      "straight": 0.82,
+      "traction": 0.8,
+      "tyre_kindness": 0.82,
+      "reliability": 0.96,
+      "pit_crew": 0.83
+    },
+    "Cobalt": {
+      "low_speed": 0.78,
+      "high_speed": 0.79,
+      "straight": 0.81,
+      "traction": 0.79,
+      "tyre_kindness": 0.8,
+      "reliability": 0.955,
+      "pit_crew": 0.82
+    }
+  },
+  "drivers": [
+    {
+      "code": "VAN",
+      "num": 1,
+      "team": "Vortex",
+      "pace": 95,
+      "consistency": 92,
+      "tyre_mgmt": 88,
+      "racecraft": 93,
+      "aggression": 70
+    },
+    {
+      "code": "MOR",
+      "num": 4,
+      "team": "Vortex",
+      "pace": 86,
+      "consistency": 85,
+      "tyre_mgmt": 82,
+      "racecraft": 84,
+      "aggression": 60
+    },
+    {
+      "code": "OKA",
+      "num": 16,
+      "team": "Helix",
+      "pace": 91,
+      "consistency": 90,
+      "tyre_mgmt": 92,
+      "racecraft": 88,
+      "aggression": 55
+    },
+    {
+      "code": "DUP",
+      "num": 10,
+      "team": "Helix",
+      "pace": 84,
+      "consistency": 82,
+      "tyre_mgmt": 85,
+      "racecraft": 80,
+      "aggression": 50
+    },
+    {
+      "code": "BEN",
+      "num": 44,
+      "team": "Kestrel",
+      "pace": 90,
+      "consistency": 88,
+      "tyre_mgmt": 84,
+      "racecraft": 90,
+      "aggression": 75
+    },
+    {
+      "code": "ALM",
+      "num": 14,
+      "team": "Kestrel",
+      "pace": 83,
+      "consistency": 90,
+      "tyre_mgmt": 90,
+      "racecraft": 92,
+      "aggression": 45
+    },
+    {
+      "code": "CHE",
+      "num": 27,
+      "team": "Aurora",
+      "pace": 89,
+      "consistency": 84,
+      "tyre_mgmt": 80,
+      "racecraft": 86,
+      "aggression": 72,
+      "player": true
+    },
+    {
+      "code": "FEL",
+      "num": 8,
+      "team": "Aurora",
+      "pace": 84,
+      "consistency": 88,
+      "tyre_mgmt": 87,
+      "racecraft": 82,
+      "aggression": 48,
+      "player": true
+    },
+    {
+      "code": "SAT",
+      "num": 22,
+      "team": "Meridian",
+      "pace": 87,
+      "consistency": 80,
+      "tyre_mgmt": 78,
+      "racecraft": 85,
+      "aggression": 80
+    },
+    {
+      "code": "HAN",
+      "num": 20,
+      "team": "Meridian",
+      "pace": 80,
+      "consistency": 84,
+      "tyre_mgmt": 83,
+      "racecraft": 79,
+      "aggression": 55
+    },
+    {
+      "code": "LIN",
+      "num": 18,
+      "team": "Titan",
+      "pace": 83,
+      "consistency": 86,
+      "tyre_mgmt": 84,
+      "racecraft": 81,
+      "aggression": 52
+    },
+    {
+      "code": "PET",
+      "num": 31,
+      "team": "Titan",
+      "pace": 79,
+      "consistency": 80,
+      "tyre_mgmt": 80,
+      "racecraft": 77,
+      "aggression": 60
+    },
+    {
+      "code": "KOW",
+      "num": 23,
+      "team": "Nova",
+      "pace": 82,
+      "consistency": 83,
+      "tyre_mgmt": 81,
+      "racecraft": 80,
+      "aggression": 58
+    },
+    {
+      "code": "IKE",
+      "num": 7,
+      "team": "Nova",
+      "pace": 78,
+      "consistency": 79,
+      "tyre_mgmt": 78,
+      "racecraft": 76,
+      "aggression": 62
+    },
+    {
+      "code": "RIC",
+      "num": 3,
+      "team": "Orion",
+      "pace": 81,
+      "consistency": 82,
+      "tyre_mgmt": 80,
+      "racecraft": 86,
+      "aggression": 65
+    },
+    {
+      "code": "WEB",
+      "num": 12,
+      "team": "Orion",
+      "pace": 76,
+      "consistency": 78,
+      "tyre_mgmt": 77,
+      "racecraft": 74,
+      "aggression": 58
+    },
+    {
+      "code": "SOR",
+      "num": 5,
+      "team": "Falcon",
+      "pace": 79,
+      "consistency": 85,
+      "tyre_mgmt": 84,
+      "racecraft": 78,
+      "aggression": 50
+    },
+    {
+      "code": "ROS",
+      "num": 9,
+      "team": "Falcon",
+      "pace": 75,
+      "consistency": 77,
+      "tyre_mgmt": 76,
+      "racecraft": 73,
+      "aggression": 57
+    },
+    {
+      "code": "GAL",
+      "num": 30,
+      "team": "Zenith",
+      "pace": 80,
+      "consistency": 76,
+      "tyre_mgmt": 75,
+      "racecraft": 78,
+      "aggression": 70
+    },
+    {
+      "code": "TAN",
+      "num": 41,
+      "team": "Zenith",
+      "pace": 74,
+      "consistency": 80,
+      "tyre_mgmt": 79,
+      "racecraft": 72,
+      "aggression": 48
+    },
+    {
+      "code": "NAK",
+      "num": 11,
+      "team": "Cobalt",
+      "pace": 77,
+      "consistency": 81,
+      "tyre_mgmt": 80,
+      "racecraft": 75,
+      "aggression": 55
+    },
+    {
+      "code": "BRA",
+      "num": 6,
+      "team": "Cobalt",
+      "pace": 73,
+      "consistency": 76,
+      "tyre_mgmt": 74,
+      "racecraft": 71,
+      "aggression": 63
+    }
+  ]
+}
