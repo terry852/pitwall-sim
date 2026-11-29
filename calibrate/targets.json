@@ -1,1 +1,13 @@
-{"_note": "Placeholder. Run calibrate/fastf1_compare.py on your own computer to fill this with real-race measurements."}
+{
+  "f1db": {
+    "source": "F1DB 2024 race results (24 races)",
+    "pit_stops_per_finisher": 1.82,
+    "retirements_per_race": 2,
+    "median_winning_margin_s": 6.6,
+    "top_driver_win_share": 0.38,
+    "median_pit_lane_time_s": 23.6,
+    "sum_abs_grid_to_finish_change_per_race": 43.4,
+    "_not_comparable": "sum_abs_grid_to_finish_change_per_race is net position change, not on-track passes; pit lane time varies by circuit."
+  },
+  "missing": "Tyre deg per compound, lap-time scatter, team pace spread and safety-car share need lap data: run calibrate/fastf1_compare.py."
+}

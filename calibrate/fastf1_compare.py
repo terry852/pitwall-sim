@@ -112,7 +112,11 @@ def main():
         "safety_car_share": sum(m["safety_car"] for m in per_race) / len(per_race),
     }
     out = Path(__file__).parent / "targets.json"
-    out.write_text(json.dumps({"summary": summary, "races": per_race}, indent=2), encoding="utf-8")
+    data = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {}
+    data.pop("_note", None)
+    data.pop("missing", None)
+    data.update({"summary": summary, "races": per_race})  # keeps the "f1db" section
+    out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\nWrote {out}")
 
 

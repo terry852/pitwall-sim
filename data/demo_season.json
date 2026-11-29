@@ -1,5 +1,5 @@
 {
-  "_note": "All teams, drivers and the track are fictional. Numbers are uncalibrated starting points; run calibrate/fastf1_compare.py to replace them with values derived from real timing data.",
+  "_note": "All teams, drivers and the track are fictional. First-pass calibration (rough) against F1DB 2024 race results: tyre_severity, team reliability and the top team's pace were tuned so pit stops, retirements, win share and winning margin match calibrate/targets.json. Tyre deg, lap scatter, team pace spread and safety cars still need FastF1 lap data (calibrate/fastf1_compare.py).",
   "track": {
     "name": "Demo Grand Prix Circuit",
     "length_m": 5400,
@@ -16,7 +16,7 @@
       "straight": 0.25,
       "traction": 0.1
     },
-    "tyre_severity": 1.0,
+    "tyre_severity": 1.25,
     "fuel_start_kg": 100.0,
     "fuel_burn_kg_per_lap": 1.72,
     "fuel_effect_s_per_kg": 0.032
@@ -43,12 +43,12 @@
   },
   "teams": {
     "Vortex": {
-      "low_speed": 0.92,
-      "high_speed": 0.95,
-      "straight": 0.9,
-      "traction": 0.93,
+      "low_speed": 0.905,
+      "high_speed": 0.93,
+      "straight": 0.89,
+      "traction": 0.915,
       "tyre_kindness": 0.9,
-      "reliability": 0.985,
+      "reliability": 0.955,
       "pit_crew": 0.95
     },
     "Helix": {
@@ -57,7 +57,7 @@
       "straight": 0.88,
       "traction": 0.92,
       "tyre_kindness": 0.94,
-      "reliability": 0.985,
+      "reliability": 0.955,
       "pit_crew": 0.93
     },
     "Kestrel": {
@@ -66,7 +66,7 @@
       "straight": 0.93,
       "traction": 0.88,
       "tyre_kindness": 0.86,
-      "reliability": 0.975,
+      "reliability": 0.925,
       "pit_crew": 0.92
     },
     "Aurora": {
@@ -75,7 +75,7 @@
       "straight": 0.89,
       "traction": 0.91,
       "tyre_kindness": 0.88,
-      "reliability": 0.98,
+      "reliability": 0.94,
       "pit_crew": 0.9
     },
     "Meridian": {
@@ -84,7 +84,7 @@
       "straight": 0.91,
       "traction": 0.86,
       "tyre_kindness": 0.85,
-      "reliability": 0.975,
+      "reliability": 0.925,
       "pit_crew": 0.88
     },
     "Titan": {
@@ -93,7 +93,7 @@
       "straight": 0.86,
       "traction": 0.85,
       "tyre_kindness": 0.88,
-      "reliability": 0.97,
+      "reliability": 0.91,
       "pit_crew": 0.86
     },
     "Nova": {
@@ -102,7 +102,7 @@
       "straight": 0.84,
       "traction": 0.86,
       "tyre_kindness": 0.84,
-      "reliability": 0.97,
+      "reliability": 0.91,
       "pit_crew": 0.87
     },
     "Orion": {
@@ -111,7 +111,7 @@
       "straight": 0.87,
       "traction": 0.82,
       "tyre_kindness": 0.83,
-      "reliability": 0.965,
+      "reliability": 0.895,
       "pit_crew": 0.85
     },
     "Falcon": {
@@ -120,7 +120,7 @@
       "straight": 0.83,
       "traction": 0.83,
       "tyre_kindness": 0.86,
-      "reliability": 0.965,
+      "reliability": 0.895,
       "pit_crew": 0.84
     },
     "Zenith": {
@@ -129,7 +129,7 @@
       "straight": 0.82,
       "traction": 0.8,
       "tyre_kindness": 0.82,
-      "reliability": 0.96,
+      "reliability": 0.88,
       "pit_crew": 0.83
     },
     "Cobalt": {
@@ -138,7 +138,7 @@
       "straight": 0.81,
       "traction": 0.79,
       "tyre_kindness": 0.8,
-      "reliability": 0.955,
+      "reliability": 0.865,
       "pit_crew": 0.82
     }
   },
