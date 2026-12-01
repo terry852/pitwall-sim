@@ -35,6 +35,13 @@ class Track:
     fuel_start_kg: float
     fuel_burn_kg_per_lap: float
     fuel_effect_s_per_kg: float
+    # Retirements: a share of driver mistakes end the race (more often on
+    # lap 1), and each kind of stopped car brings out a safety car with its
+    # own probability. Mechanical failures come from team reliability.
+    crash_share_of_errors: float = 0.0
+    first_lap_crash_factor: float = 1.0
+    sc_prob_after_crash: float = 0.35
+    sc_prob_after_failure: float = 0.35
 
 
 @dataclass

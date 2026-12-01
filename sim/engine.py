@@ -211,11 +211,7 @@ class Race:
             c.finish_t = self.time
             return
 
-        if self.rng.random() < 1 - c.d.team.reliability ** (1 / self.t.laps):
-            c.dnf = f"mechanical, lap {c.lap}"
-            self.log(c.lap, f"{c.d.code} retires (mechanical)")
-            if self.rng.random() < 0.35:
-                self._start_sc(c.lap, "stopped car")
+        if self._retires(c):
             return
 
         self._apply_commands(c)
@@ -226,6 +222,26 @@ class Race:
         if in_dirty and self.sc_laps_left == 0:
             lt += 0.3 * (1 - self.gap_s(c, ahead))
         c.lap_target = lt
+
+    def _retires(self, c: CarState) -> bool:
+        """Crash (from driver mistakes, worse on lap 1) or mechanical failure."""
+        t = self.t
+        crash_p = c.d.error_prob_per_lap() * t.crash_share_of_errors
+        if c.lap == 1:
+            crash_p *= t.first_lap_crash_factor
+        if self.sc_laps_left == 0 and self.rng.random() < crash_p:
+            c.dnf = f"crash, lap {c.lap}"
+            self.log(c.lap, f"{c.d.code} retires (crash)")
+            if self.rng.random() < t.sc_prob_after_crash:
+                self._start_sc(c.lap, "crash")
+            return True
+        if self.rng.random() < 1 - c.d.team.reliability ** (1 / t.laps):
+            c.dnf = f"mechanical, lap {c.lap}"
+            self.log(c.lap, f"{c.d.code} retires (mechanical)")
+            if self.rng.random() < t.sc_prob_after_failure:
+                self._start_sc(c.lap, "stopped car")
+            return True
+        return False
 
     def _leader_lap(self):
         lap = self.leader_laps

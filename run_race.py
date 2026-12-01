@@ -45,6 +45,7 @@ def one_race(seed, cmds, verbose, data):
 def stats(n, data):
     world = load_world(data)
     wins, podiums, overtakes, stops, dnfs, sc_races, margins = Counter(), Counter(), [], [], [], 0, []
+    crashes, failures = [], []
     for seed in range(n):
         race = Race(load_world(data), seed=seed, dt=0.5)
         res = race.run()
@@ -55,6 +56,8 @@ def stats(n, data):
         finishers = [r for r in res if r["gap"] != "DNF"]
         stops.append(statistics.mean(r["stops"] for r in finishers))
         dnfs.append(len(res) - len(finishers))
+        crashes.append(sum(1 for c in race.cars if c.dnf and c.dnf.startswith("crash")))
+        failures.append(sum(1 for c in race.cars if c.dnf and c.dnf.startswith("mechanical")))
         sc_races += race.sc_count > 0
         if len(res) > 1 and res[1]["gap"].startswith("+") and "lap" not in res[1]["gap"]:
             margins.append(float(res[1]["gap"][1:]))
@@ -63,7 +66,8 @@ def stats(n, data):
     print("Podiums: " + ", ".join(f"{k} {v / n:.0%}" for k, v in podiums.most_common(8)))
     print(f"On-track passes per race: {statistics.mean(overtakes):.1f}")
     print(f"Pit stops per finisher:   {statistics.mean(stops):.2f}")
-    print(f"Retirements per race:     {statistics.mean(dnfs):.2f}")
+    print(f"Retirements per race:     {statistics.mean(dnfs):.2f}"
+          f"  (crash {statistics.mean(crashes):.2f}, mechanical {statistics.mean(failures):.2f})")
     print(f"Races with a safety car:  {sc_races / n:.0%}")
     if margins:
         print(f"Median winning margin:    {statistics.median(margins):.1f}s")
