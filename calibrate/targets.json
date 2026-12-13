@@ -443,5 +443,38 @@
     }
    }
   }
+ },
+ "play": {
+  "weather": {
+   "races": 71,
+   "wet_race_share": 0.11267605633802817,
+   "rain_tyre_seen_share": 0.1267605633802817,
+   "wet_races": 8,
+   "inter_lap_vs_dry": 1.146555458254285,
+   "wet_lap_vs_dry": NaN,
+   "slick_lap_before_going_to_rain_tyres": 1.0566367140777166,
+   "rain_tyre_lap_before_going_to_slicks": 1.130905849276555,
+   "first_slick_laps_after_rain_tyres": 1.0416200771278297,
+   "laps_for_field_to_switch_p20_p80": 3.8000000000000007,
+   "weather_tyre_changes_per_car": 1.3333333333333333,
+   "stops_per_finisher_wet": 2.2987103174603174,
+   "retirements_per_start_wet": 0.13836477987421383,
+   "wet_races_with_safety_car": 0.75
+  },
+  "pit_errors": {
+   "stops": 1258,
+   "share_over_2_5s": 0.1383147853736089,
+   "share_over_5s": 0.075516693163752,
+   "share_over_10s": 0.037360890302066775,
+   "core_sd_s": 1.7668885500000195,
+   "slow_stop_mean_extra_s": 16.06292528735633,
+   "team_median_spread_s": 0.4527299089384846,
+   "team_slow_share_min": 0.041666666666666664,
+   "team_slow_share_max": 0.3055555555555556
+  },
+  "stint": {
+   "groups": 116,
+   "stint_slope_sd_s_per_lap": 0.037610609641630086
+  }
  }
 }

@@ -84,9 +84,16 @@ MODEL_DEFAULTS = {
     "pit_stationary_base_s": 2.3,
     "pit_crew_spread_s": 4.0,
     "pit_sigma_s": 0.3,
-    "pit_slow_prob": 0.03,
-    "pit_slow_min_s": 2.0,
-    "pit_slow_max_s": 8.0,
+    # A stop can go wrong in two ways. A fumble is the crew's own (a slow
+    # wheel, a jack problem). A hold-up is everything else that keeps a car
+    # in its box: repairs, a penalty served, waiting for traffic. Time lost
+    # is the minimum plus an exponential tail with the given mean.
+    "pit_fumble_prob": 0.03,
+    "pit_fumble_min_s": 2.0,
+    "pit_fumble_mean_s": 3.0,
+    "pit_holdup_prob": 0.0,
+    "pit_holdup_min_s": 4.0,
+    "pit_holdup_mean_s": 14.0,
     # AI strategy
     "plan_noise_s": 2.5,
     "stint_margin_laps": 2,

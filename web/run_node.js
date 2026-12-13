@@ -1,0 +1,25 @@
+// Run headless races with the browser engine and print them as JSON lines
+// (one race per line) for web/check_parity.py.
+//   node web/run_node.js <world.json> <races> [first seed] [dt]
+const fs = require("fs");
+const { Race, makeWorld } = require("./engine.js");
+const world = makeWorld(JSON.parse(fs.readFileSync(process.argv[2], "utf8")));
+const n = parseInt(process.argv[3] || "24", 10);
+const first = parseInt(process.argv[4] || "1", 10);
+const dt = parseFloat(process.argv[5] || "0.5");
+for (let s = first; s < first + n; s++) {
+  const race = new Race(world, s, dt);
+  race.run();
+  const order = race.runningOrder();
+  const winner = order[0];
+  const results = {};
+  order.forEach((c, i) => {
+    const done = !c.dnf;
+    results[c.d.code] = {
+      grid: c.grid, started: true, classified: done, retired: !!c.dnf, laps: c.lap, pos: done ? i + 1 : null,
+      team: c.d.team.name, gap_s: done && c.lap === winner.lap ? c.finishT - winner.finishT : null,
+      dnf_kind: c.dnf ? c.dnf.split(",")[0] : null,
+    };
+  });
+  process.stdout.write(JSON.stringify({ seed: s, laps: race.t.laps, lap_log: race.lapLog, results }) + "\n");
+}

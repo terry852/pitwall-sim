@@ -436,9 +436,12 @@ class Race:
         loss = self.t.pit_loss_s * (self.t.pit_loss_sc_factor if self.sc_laps_left > 0 else 1.0)
         base = m["pit_stationary_base_s"]
         stationary = base + (1 - c.d.team.pit_crew) * m["pit_crew_spread_s"] + abs(self.rng.gauss(0, m["pit_sigma_s"]))
-        if self.rng.random() < m["pit_slow_prob"]:
-            stationary += self.rng.uniform(m["pit_slow_min_s"], m["pit_slow_max_s"])
+        if self.rng.random() < m["pit_fumble_prob"]:
+            stationary += m["pit_fumble_min_s"] + self.rng.expovariate(1.0 / m["pit_fumble_mean_s"])
             self.log(c.lap, f"{c.d.code} slow stop")
+        if self.rng.random() < m["pit_holdup_prob"]:
+            stationary += m["pit_holdup_min_s"] + self.rng.expovariate(1.0 / m["pit_holdup_mean_s"])
+            self.log(c.lap, f"{c.d.code} held in the pits")
         c.pit_left = loss + stationary - base
         self.log(c.lap, f"{c.d.code} pits: {c.compound}({c.tyre_age}) -> {c.pending_pit}, {stationary:.1f}s stop")
         if c.row is not None:
