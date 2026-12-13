@@ -109,8 +109,13 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .rt{font-size:15px;line-height:1.5}
 .rr{font-size:13px;line-height:1.5;color:var(--mute)}
 .rr b{color:var(--amber);font-weight:500}
-.rb{display:flex;flex-wrap:wrap;gap:8px}
-.rb button{flex:1 1 30%;min-height:42px;border-radius:8px;border:1px solid #3A4250;background:transparent;font-size:14px;padding:6px 10px}
+.rb{display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:700px){.rb{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
+.chc{display:flex;flex-direction:column;gap:6px}
+.pc{font-size:12px;line-height:1.5;color:var(--mute);display:flex;flex-direction:column;gap:2px}
+.pc .pro b{color:var(--green)}.pc .con b{color:#FF8A8A}
+.pc b{font-weight:600;margin-right:6px}
+.rb button{width:100%;min-height:42px;border-radius:8px;border:1px solid #3A4250;background:transparent;font-size:14px;padding:6px 10px}
 .rb button.rec{background:var(--acc);border-color:var(--acc);color:var(--accText);font-weight:600}
 #apBtn{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--mute)}
 #apBtn.on{border-color:var(--green);color:var(--green)}
@@ -152,7 +157,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .note{font-size:12px;color:var(--mute);line-height:1.5}
 /* fixed heights: buttons must not move under the finger when the text changes */
 #opts{min-height:186px;display:flex;flex-direction:column;gap:6px}
-.opt{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:8px;padding:8px 10px;min-height:56px;line-height:1.4}
+.opt{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:6px 8px;align-items:start;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:8px;padding:8px 10px;min-height:56px;line-height:1.4}
 .opt.on{border-color:var(--acc)}
 .opt .k{font:700 16px 'Barlow Condensed',sans-serif;color:var(--mute)}
 .opt.on .k{color:var(--acc)}
@@ -488,7 +493,8 @@ function drawOptions(c) {
   $('opts').innerHTML = proj.options.map((o, i) => {
     const d = o.delta;
     const diff = i === 0 ? '' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
-    return `<button class="opt${i === 0 ? ' on' : ''}" data-i="${i}"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}${o.legal ? '' : ' · 未用第二種胎'}</small></span><span class="e">預計 P${o.pos}<br><small>${diff}</small></span></button>`;
+    return `<button class="opt${i === 0 ? ' on' : ''}" data-i="${i}"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}</small></span><span class="e">預計 P${o.pos}<br><small>${diff}</small></span>`
+      + `<span class="pc" style="grid-column:2 / 4">${o.pros.map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${o.cons.map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></button>`;
   }).join('');
 }
 function drawSwap(c, live) {
@@ -541,7 +547,8 @@ function drawInbox() {
       + `<div class="rt">${m.from === 'driver' ? '「' + esc(m.text) + '」' : esc(m.text)}</div>`
       + (m.rec ? `<div class="rr"><b>工程師</b>　${esc(m.rec)}</div>` : '')
       + (m.noRec ? `<div class="rr" style="color:#FF8A8A">呢個工程師計唔到，冇建議。由你決定。</div>` : '')
-      + `<div class="rb">${m.choices.map((ch, i) => `<button class="${i === 0 && !m.noRec ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`).join('')}</div></div>`;
+      + `<div class="rb">${m.choices.map((ch, i) => `<div class="chc"><button class="${i === 0 && !m.noRec ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`
+        + `<div class="pc"><span class="pro"><b>好處</b>${esc(ch.pro || '')}</span><span class="con"><b>壞處</b>${esc(ch.con || '')}</span></div></div>`).join('')}</div></div>`;
   }).join('') : `<div class="note">暫時冇嘢要你決定。車手有嘢問、工程師有建議（入站時機、undercut、安全車、隊令）會喺呢度出現，橙色掣係工程師嘅建議。</div>`;
 }
 
