@@ -49,6 +49,67 @@
     }
   }
 
+  // ---- weather (play option, not in the calibrated simulator) ------------
+  // Track wetness w runs from 0 (dry) to 1 (standing water). Seconds per lap
+  // each kind of tyre loses at that wetness, and how much likelier a mistake is.
+  const WET = { I: true, W: true };
+  function wetLoss(k, w) {
+    if (k === "I") return 2.5 + 12 * Math.pow(Math.abs(w - 0.45), 1.6);
+    if (k === "W") return 6 + 10 * Math.pow(1 - w, 1.5);
+    return 20 * Math.pow(w, 1.3);
+  }
+  function wetRisk(k, w) {
+    if (k === "I") return 1 + 2 * w + (w > 0.75 ? 12 * (w - 0.75) : 0);
+    if (k === "W") return 1 + 1.5 * w;
+    return 1 + 9 * w;
+  }
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+
+  class Weather {
+    constructor(rng, total, opt) {
+      this.events = [];      // showers that will happen, and ones the forecast is wrong about
+      const shower = (real, start) => ({
+        real, start, dur: rng.uniform(300, 1500), peak: rng.uniform(0.3, 1.0),
+        p0: real ? rng.uniform(0.4, 0.8) : rng.uniform(0.2, 0.55), bias: rng.gauss(0, 240), durBias: rng.gauss(0, 200),
+      });
+      if (rng.random() < opt.rain_chance) {
+        const n = rng.random() < 0.7 ? 1 : 2;
+        for (let i = 0; i < n; i++) this.events.push(shower(true, rng.random() < opt.start_wet ? -400 : rng.uniform(0.08, 0.9) * total));
+      }
+      const fake = rng.random() < opt.false_alarm ? (rng.random() < 0.7 ? 1 : 2) : 0;
+      for (let i = 0; i < fake; i++) this.events.push(shower(false, rng.uniform(0.15, 0.95) * total));
+    }
+
+    rainAt(t) {
+      let r = 0;
+      for (const e of this.events) {
+        if (!e.real) continue;
+        const x = t - e.start;
+        if (x <= 0 || x >= e.dur) continue;
+        r += e.peak * Math.min(1, x / 120, (e.dur - x) / 180);
+      }
+      return Math.min(1, r);
+    }
+
+    /* What the pit wall's radar shows: timing and odds are estimates that
+       firm up as the shower gets close; some forecast showers never arrive. */
+    forecast(t) {
+      const out = [];
+      for (const e of this.events) {
+        const lead = e.start - t;
+        if (lead > 2400) continue;
+        if (lead > 0) {
+          const eta = Math.max(30, lead + e.bias * Math.min(1, lead / 1200));
+          const prob = e.real ? e.p0 + (1 - e.p0) * (1 - Math.min(1, lead / 600)) : e.p0 * Math.min(1, lead / 400);
+          if (prob >= 0.1) out.push({ kind: "coming", eta, prob, peak: clamp01(e.peak + e.durBias / 1500), dur: Math.max(180, e.dur + e.durBias) });
+        } else if (e.real && -lead < e.dur) {
+          out.push({ kind: "raining", left: Math.max(60, e.dur + lead + e.durBias * Math.min(1, (e.dur + lead) / 600)) });
+        }
+      }
+      return out.sort((a, b) => (a.eta || 0) - (b.eta || 0));
+    }
+  }
+
   // Python's round(): halves go to the even neighbour
   function pyRound(x) {
     const f = Math.floor(x), d = x - f;
@@ -102,7 +163,8 @@
       this.N = track.laps;
       this.pit = track.pit_loss_s;
       this.m = m;
-      this.names = Object.keys(compounds);
+      this.names = Object.keys(compounds).filter((k) => !WET[k]);     // the dry-weather plan uses slicks only
+      this.free = false;                                              // a wet race lifts the two-compound rule
       this.wearPerLap = wearPerLap;
       this.life = {};
       this.cost = {};
@@ -186,7 +248,7 @@
        `first` fixes the compound fitted now (used when the pit wall picks it). */
     restOfRace(lapsLeft, used, first) {
       const life = this.life, cost = this.cost;
-      const count = (...extra) => new Set([...used, ...extra]).size;
+      const count = (...extra) => this.free ? 2 : new Set([...used, ...extra]).size;
       let best = null;
       for (const a of this.names) {
         if (first && a !== first) continue;
@@ -270,7 +332,8 @@
       this.t = world.track;
       this.m = world.model;
       this.modes = world.modes;
-      this.rng = new RNG(seed === undefined || seed === null ? (Math.random() * 2 ** 32) >>> 0 : seed);
+      if (seed === undefined || seed === null) seed = (Math.random() * 2 ** 32) >>> 0;
+      this.rng = new RNG(seed);
       this.dt = dt || 0.1;
       this.time = 0.0;
       this.cars = [];
@@ -285,7 +348,14 @@
       this.attempts = new Set();
       this.tyreSeverity = this.t.tyre_severity;
       if (this.m.race_tyre_sigma > 0) this.tyreSeverity *= Math.exp(this.rng.gauss(0, this.m.race_tyre_sigma));
+      // weather has its own random stream, so a dry race is the same race with or without it
+      this.wx = this.m.weather ? new Weather(new RNG((Math.imul(seed, 2654435761) ^ 0x5bd1e995) >>> 0),
+        this.t.laps * this.t.base_lap_s * 1.06, this.m.weather) : null;
+      this.rain = this.wx ? this.wx.rainAt(0) : 0;
+      this.wet = Math.min(1, this.rain * 1.15);
+      this.ruleOff = false;
       this._grid();
+      if (this.wet > 0.2) this._declareWet(0);
     }
 
     // ---- setup -----------------------------------------------------
@@ -314,6 +384,7 @@
         const wear = wearFactor(d, m) * this.tyreSeverity;
         c.tyres = new Tyres(this.t, this.w.compounds, wear, m);
         c.plan = c.tyres.plan(rng);
+        if (this.wet > 0.2) c.plan = [wetLoss("I", this.wet) <= wetLoss("W", this.wet) ? "I" : "W"];
         c.compound = c.plan[0];
         this._newSet(c);
         c.launch += m.start_launch_shift[c.compound] || 0.0;
@@ -351,10 +422,12 @@
       const paceBonus = (c.energy > 3 || mode.pace_s > 0) ? mode.pace_s : 0.1;
       const clean = this.t.base_lap_s + carDelta(c.d.team, this.t) + paceDelta(c.d, m) + c.form
         + tyreTime(this._compound(c), c.tyreAge, c.tyreWear, m)
-        + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease;
+        + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease
+        + (this.wx ? wetLoss(c.compound, this.wet) : 0);
       c.cleanTarget = clean;
-      let lt = clean + this.rng.gauss(0, lapSigma(c.d, m));
-      if (this.rng.random() < errorProb(c.d, m)) {
+      const risk = this.wx ? wetRisk(c.compound, this.wet) : 1;
+      let lt = clean + this.rng.gauss(0, lapSigma(c.d, m) * (1 + this.wet));
+      if (this.rng.random() < errorProb(c.d, m) * risk) {
         const loss = this.rng.uniform(m.error_loss_min_s, m.error_loss_max_s);
         lt += loss;
         this.log(c.lap + 1, `${c.d.code} mistake, loses ${loss.toFixed(1)}s`);
@@ -376,6 +449,7 @@
     step() {
       if (this.over) return true;
       this.time += this.dt;
+      if (this.wx) this._weatherTick();
       const order = this.runningOrder();
       const L = this.t.length_m;
       const sc = this.scLapsLeft > 0;
@@ -406,6 +480,48 @@
       }
       this.over = this.cars.every((c) => c.finished || c.dnf);
       return this.over;
+    }
+
+    _weatherTick() {
+      const was = this.rain;
+      this.rain = this.wx.rainAt(this.time);
+      const target = Math.min(1, this.rain * 1.15);
+      this.wet += target > this.wet ? (target - this.wet) * this.dt / 90 : -Math.min(this.wet - target, this.dt / 450);
+      const lap = this.leaderLaps + 1;
+      if (was <= 0.02 && this.rain > 0.02) this.log(lap, "Rain starts");
+      if (was > 0.02 && this.rain <= 0.02) this.log(lap, "Rain stops");
+      if (this.wet > 0.2 && !this.ruleOff) this._declareWet(lap);
+    }
+
+    _declareWet(lap) {
+      this.ruleOff = true;
+      for (const c of this.cars) c.tyres.free = true;
+      this.log(lap, "Track declared wet");
+    }
+
+    /* The strategist's weather call at the end of a lap. Returns true when
+       the dry-weather plan must not be looked at this lap. */
+    _weatherCall(c) {
+      const cur = c.compound, onWet = !!WET[cur], lapsLeft = this.t.laps - c.lap, o = this.m.weather;
+      if (lapsLeft <= 1) return onWet;
+      if (c.wxHoldUntil && c.lap < c.wxHoldUntil) return onWet || this.wet > 0.15;    // the pit wall said: wait
+      // where the track is heading over the next couple of laps, as far as he can tell
+      const w = clamp01(this.wet + (Math.min(1, this.rain * 1.15) - this.wet) * 0.6 + this.rng.gauss(0, 0.06));
+      const bestWet = wetLoss("I", w) <= wetLoss("W", w) ? "I" : "W";
+      const fit = (k, later) => {
+        c.plan = c.plan.slice(0, 1 + c.stops).concat([[c.lap, k]], later || []);
+        c.pendingPit = k;
+      };
+      if (!onWet) {
+        if (wetLoss(cur, w) - wetLoss(bestWet, w) > o.to_wet_s) { fit(bestWet); return true; }
+        return false;
+      }
+      if (wetLoss(cur, w) - wetLoss("M", w) > o.to_dry_s && this.rain < 0.05) {
+        const fp = c.tyres.finishPlan(lapsLeft, c.compoundsUsed);
+        fit(fp[0], fp[1].map(([n, k]) => [c.lap + n, k]));
+      } else if (bestWet !== cur && wetLoss(cur, w) - wetLoss(bestWet, w) > o.swap_wet_s) fit(bestWet);
+      else if (c.tyreWear > this.w.compounds[cur].cliff_lap + 2 && lapsLeft > 4) fit(cur);
+      return true;
     }
 
     runningOrder() {
@@ -511,6 +627,7 @@
       const mode = this.modes[c.mode];
       let wear = wearFactor(c.d, m) * this.tyreSeverity * mode.wear * (inDirty ? m.dirty_air_wear : 1.0);
       if (c.ease > 0) wear *= 1 - m.manage_wear_saving * c.ease / m.manage_max_s;
+      if (WET[c.compound]) wear *= 1 + 2.5 * (1 - this.wet);       // rain tyres tear themselves up on a drying track
       c.tyreAge += 1;
       c.tyreWear += wear;
       c.fuel = Math.max(0.0, c.fuel - this.t.fuel_burn_kg_per_lap);
@@ -553,7 +670,7 @@
     _planRetirement(c) {
       const t = this.t;
       c.retireAt = null; c.retireKind = "";
-      let crashP = errorProb(c.d, this.m) * t.crash_share_of_errors;
+      let crashP = errorProb(c.d, this.m) * t.crash_share_of_errors * (this.wx ? wetRisk(c.compound, this.wet) : 1);
       if (c.lap === 0) crashP *= t.first_lap_crash_factor;
       if (this.scLapsLeft === 0 && this.rng.random() < crashP) c.retireKind = "crash";
       else if (this.rng.random() < 1 - Math.pow(c.d.team.reliability, 1 / t.laps)) c.retireKind = "mechanical";
@@ -610,9 +727,10 @@
 
     _aiPit(c) {
       if (c.pendingPit || !c.auto) return;
+      if (this.wx && this._weatherCall(c)) return;
       const lapsLeft = this.t.laps - c.lap;
       const nxt = c.plan.length > 1 + c.stops ? c.plan[1 + c.stops] : null;
-      if (this.scLapsLeft > 0 && !c.scCalled) {
+      if (this.scLapsLeft > 0 && !c.scCalled && this.wet < 0.15) {
         c.scCalled = true;
         const call = c.tyres.safetyCarCall(c.compound, c.tyreAge, c.lap, c.plan.slice(1 + c.stops), c.compoundsUsed);
         if (call) {
@@ -633,7 +751,7 @@
         } else c.pendingPit = c.tyres.hardest;
         return;
       }
-      if (!nxt && c.compoundsUsed.size < 2 && lapsLeft <= 3) c.pendingPit = "S";
+      if (!nxt && c.compoundsUsed.size < 2 && lapsLeft <= 3 && !this.ruleOff) c.pendingPit = "S";
     }
 
     _pit(c) {
@@ -641,15 +759,16 @@
       if (c.playerCall) {
         // the pit wall chose the tyre: the engineer re-plans the rest of the race around it
         const lapsLeft = this.t.laps - c.lap;
-        const later = c.tyres.finishPlan(lapsLeft, c.compoundsUsed, c.pendingPit)[1].map(([n, k]) => [c.lap + n, k]);
+        const later = WET[c.pendingPit] ? [] : c.tyres.finishPlan(lapsLeft, c.compoundsUsed, c.pendingPit)[1].map(([n, k]) => [c.lap + n, k]);
         c.plan = c.plan.slice(0, 1 + c.stops).concat([[c.lap, c.pendingPit]], later);
         c.playerCall = false;
       }
       const loss = this.t.pit_loss_s * (this.scLapsLeft > 0 ? this.t.pit_loss_sc_factor : 1.0);
       const base = m.pit_stationary_base_s;
       let stationary = base + (1 - c.d.team.pit_crew) * m.pit_crew_spread_s + Math.abs(this.rng.gauss(0, m.pit_sigma_s));
-      if (c.fastStop) stationary = Math.max(1.8, stationary - m.fast_stop_gain_s);
-      if (this.rng.random() < m.pit_slow_prob * (c.fastStop ? m.fast_stop_risk_factor : 1)) {
+      const crew = this.crewOdds(c.d.team);
+      if (c.fastStop) stationary = Math.max(1.8, stationary - crew.fastGain);
+      if (this.rng.random() < (c.fastStop ? crew.fastErr : crew.safeErr)) {
         stationary += this.rng.uniform(m.pit_slow_min_s, m.pit_slow_max_s);
         this.log(c.lap, `${c.d.code} slow stop`);
       }
@@ -711,12 +830,53 @@
       return true;
     }
 
-    /* Risk order: the driver throws the car at every chance to pass, for `laps` laps. */
+    /* Weather: the pit wall tells the engineer not to change tyre type at the end of this lap. */
+    weatherHold(code) {
+      const c = this.byCode[code];
+      if (!c) return false;
+      c.wxHoldUntil = c.lap + 2;
+      if (c.pendingPit && !c.playerCall) c.pendingPit = null;
+      this.log(c.lap + 1, `[pit wall] ${code}: stay out`);
+      return true;
+    }
+
+    wetLossOf(k, w) { return wetLoss(k, w === undefined ? this.wet : w); }
+    wetRiskOf(k, w) { return wetRisk(k, w === undefined ? this.wet : w); }
+    isWetTyre(k) { return !!WET[k]; }
+
+    /* How likely a stop goes wrong. With the crew model (play option) it
+       depends on the crew's skill and on how well they work together; a
+       quick stop gains more with a skilled crew and risks more with a crew
+       that is not used to one another. */
+    crewOdds(team) {
+      const m = this.m;
+      if (!m.crew_model) return { safeErr: m.pit_slow_prob, fastErr: m.pit_slow_prob * m.fast_stop_risk_factor, fastGain: m.fast_stop_gain_s, skill: team.pit_crew, cohesion: null };
+      const skill = team.pit_crew, coh = team.crew_cohesion === undefined ? 0.7 : team.crew_cohesion;
+      const rel = Math.max(0.4, Math.min(2.5, 1 + 4 * (0.85 - skill) + 2 * (0.7 - coh)));
+      const safeErr = m.pit_slow_prob * rel;
+      return { safeErr, fastErr: Math.min(0.5, safeErr * (2.5 + 5 * (1 - coh))), fastGain: 0.4 + 0.6 * skill, skill, cohesion: coh };
+    }
+
+    /* Chance per lap that this car gets past the one ahead, normally and when lunging. */
+    passChance(code) {
+      const c = this.byCode[code], m = this.m;
+      if (!c || c.dnf || c.finished) return null;
+      const order = this.runningOrder(), ahead = this._carAhead(order, order.indexOf(c));
+      if (!ahead) return null;
+      const adv = ahead.cleanTarget - c.cleanTarget;
+      const threshold = m.overtake_threshold_base_s + this.t.overtake_difficulty * m.overtake_threshold_per_difficulty_s;
+      const p = m.overtake_base + Math.max(0.0, adv - threshold) * m.overtake_per_s + m.overtake_drs_bonus * this.t.drs_zones
+        + (c.d.racecraft - ahead.d.racecraft) / 100 * m.overtake_racecraft;
+      const cap = (x) => Math.max(m.overtake_min, Math.min(m.overtake_max, x));
+      return { ahead: ahead.d.code, base: cap(p), lunge: cap(p + m.lunge_bonus), crash: m.lunge_crash_prob, lock: m.lunge_lockup_prob };
+    }
+
+    /* Risk order: the driver throws the car at every chance to pass, for `laps` laps (0 calls it off). */
     orderLunge(code, laps) {
       const c = this.byCode[code];
       if (!c || c.dnf || c.finished) return false;
-      c.lungeUntil = c.lap + laps;
-      this.log(c.lap + 1, `[pit wall] ${code}: lunge ${laps}`);
+      c.lungeUntil = laps > 0 ? c.lap + laps : 0;
+      this.log(c.lap + 1, laps > 0 ? `[pit wall] ${code}: lunge ${laps}` : `[pit wall] ${code}: lunge off`);
       return true;
     }
 
@@ -803,6 +963,7 @@
           gapAhead: c.gapAhead === undefined ? null : c.gapAhead, gapBehind: c.gapBehind === undefined ? null : c.gapBehind,
           aheadCode: c.aheadCode || null, behindCode: c.behindCode || null, overtakes: c.overtakes,
           pitOut: c.pitOutLap, fastStop: c.fastStop, lunge: c.lungeUntil > c.lap ? c.lungeUntil - c.lap : 0,
+          crew: c.d.player ? this.crewOdds(c.d.team) : null,
           life: c.tyres.life, letBy: c.letBy ? c.letBy.code : null,
         };
       });
@@ -810,6 +971,7 @@
         time: this.time, lap: Math.min(this.t.laps, this.leaderLaps + (this.chequered ? 0 : 1)), laps: this.t.laps,
         sc: this.scLapsLeft > 0, scLapsLeft: this.scLapsLeft, chequered: this.chequered, over: this.over,
         tyreSeverity: this.tyreSeverity, cars,
+        weather: !!this.wx, rain: this.rain, wet: this.wet, ruleOff: this.ruleOff, forecast: this.wx ? this.wx.forecast(this.time) : [],
       };
     }
 
@@ -821,10 +983,10 @@
         gapS: (!c.dnf && c.lap === winner.lap) ? c.finishT - winner.finishT : null,
         lapsDown: winner.lap - c.lap, time: c.finishT, stops: c.stops, overtakes: c.overtakes,
         best: c.lapTimes.length > 1 ? Math.min(...c.lapTimes.slice(1)) : null,
-        twoCompounds: c.compoundsUsed.size >= 2 || !!c.dnf,
+        twoCompounds: c.compoundsUsed.size >= 2 || !!c.dnf || this.ruleOff,
       }));
     }
   }
 
-  return { Race, Tyres, RNG, makeWorld, tyreTime };
+  return { Race, Tyres, RNG, makeWorld, tyreTime, wetLoss, wetRisk, WET };
 });

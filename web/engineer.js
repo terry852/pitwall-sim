@@ -16,7 +16,9 @@
 
   // time of the lap run at tyre age n-1 → n, from our own tyre table
   function inc(T, k, n) {
-    const t = T.cost[k], i = Math.max(1, Math.min(n, t.length - 1));
+    const t = T.cost[k];
+    if (!t) return 0;          // rain tyres are not in the dry-tyre table
+    const i = Math.max(1, Math.min(n, t.length - 1));
     return t[i] - t[i - 1];
   }
 
@@ -26,7 +28,7 @@
     for (const c of race.cars) if (running(c)) need[c.d.code] = 3;
     for (let i = race.lapLog.length - 1; i >= 0; i--) {
       const r = race.lapLog[i], code = r[0];
-      if (!need[code] || r[7] || r[8] || r[10] || r[2] < 2) continue;
+      if (!need[code] || r[7] || r[8] || r[10] || r[2] < 2 || !T.cost[r[4]]) continue;
       const fuel = Math.max(0, tr.fuel_start_kg - tr.fuel_burn_kg_per_lap * (r[2] - 1)) * tr.fuel_effect_s_per_kg;
       (sums[code] = sums[code] || []).push(r[3] - inc(T, r[4], r[5]) - fuel);
       need[code]--;
@@ -63,6 +65,7 @@
   function project(race, code) {
     const c = race.byCode[code];
     if (!c || !running(c) || race.chequered) return null;
+    if (race.wet > 0.1 || race.isWetTyre(c.compound)) return null;      // the dry-tyre model says nothing useful on a wet track
     const T = c.tyres, N = T.N, tr = race.t, sc = race.scLapsLeft > 0, m = race.m;
     const order = race.runningOrder().filter(running);
     const leader = order[0];
@@ -73,8 +76,13 @@
     order.forEach((o, i) => {
       if (o === c) return;
       if (o.pitLeft <= 0) onTrack.push([gap(o, i), o.d.code]);
-      const plan = guessPlan(T, o.compound, o.tyreAge, o.lap, o.compoundsUsed);
-      rivals.push(gap(o, i) + (N - o.lap) * off(o) + T.stayOut(o.compound, o.tyreAge, o.lap, plan) + Math.max(0, o.pitLeft));
+      let comp = o.compound, oAge = o.tyreAge, plan;
+      if (race.isWetTyre(comp)) {          // still on rain tyres on a dry track: he will stop for slicks at once
+        const fp = T.finishPlan(Math.max(1, N - o.lap - 1), o.compoundsUsed);
+        comp = T.hardest; oAge = 0;
+        plan = [[o.lap + 1, fp[0]]].concat(fp[1].map(([n, k]) => [o.lap + 1 + n, k]));
+      } else plan = guessPlan(T, comp, oAge, o.lap, o.compoundsUsed);
+      rivals.push(gap(o, i) + (N - o.lap) * off(o) + T.stayOut(comp, oAge, o.lap, plan) + Math.max(0, o.pitLeft));
     });
     const myGap = gap(c, order.indexOf(c)), b = off(c), age = effAge(c), next = c.lap + 1;
     const scSaving = T.pit * (1 - tr.pit_loss_sc_factor);
@@ -139,6 +147,13 @@
       if (stopsOf(o) < stopsOf(A)) pros.push(`少入 ${stopsOf(A) - stopsOf(o)} 次站，每次慳約 ${Math.round(T.pit)} 秒，保住賽道位置`);
       if (o.plan.length && lastLen <= 0.6 * T.life[k] && lastLen < N - c.lap) pros.push(`最後一段輪胎只跑 ${lastLen} 圈，尾段可以放心進攻`);
       if (o.id === "C") pros.push("留喺賽道耐啲，之後如果出安全車可以平價入站");
+      const fc = race.wx ? race.wx.forecast(race.time).find((f) => f.kind === "coming" && f.prob >= 0.4) : null;
+      if (fc) {
+        const lapsTo = fc.eta / tr.base_lap_s;
+        const stopBefore = o.plan.length && o.plan[0][0] - c.lap <= lapsTo;
+        if (stopBefore) cons.push(`預報約 ${Math.round(fc.eta / 60)} 分鐘後落雨（${Math.round(fc.prob * 100)}%）：落雨前換新胎，落咗就要再入站換雨胎`);
+        else pros.push(`預報約 ${Math.round(fc.eta / 60)} 分鐘後落雨（${Math.round(fc.prob * 100)}%）：未入站可以等落雨先一次過換雨胎`);
+      }
       if (o.delta > 1) cons.push(`成場計慢約 ${Math.round(o.delta)} 秒`);
       if (o.pos > A.pos) cons.push(`預計名次低 ${o.pos - A.pos} 位`);
       if (o.now && !sc && rejoin.gapAhead !== null && rejoin.gapAhead <= 2.5) cons.push(`出站會喺 ${rejoin.ahead} 後面 ${rejoin.gapAhead.toFixed(1)} 秒，新胎可能被阻住`);
@@ -225,11 +240,11 @@
 
     // remember who is around us, to notice when one of them stops
     const prev = mem.around || {};
-    mem.around = { a: c.aheadCode, aStops: ahead ? ahead.stops : 0, ga: gA, b: c.behindCode, bStops: behind ? behind.stops : 0, gb: gB };
+    if (event !== "wx") mem.around = { a: c.aheadCode, aStops: ahead ? ahead.stops : 0, ga: gA, b: c.behindCode, bStops: behind ? behind.stops : 0, gb: gB };
 
     // --- safety car ---------------------------------------------------
     if (event === "sc") {
-      if (left < m.sc_stop_min_laps_left) return null;
+      if (left < m.sc_stop_min_laps_left || race.wet > 0.12 || race.isWetTyre(c.compound)) return null;
       const call = T.safetyCarCall(c.compound, age, lap, future, c.compoundsUsed);
       const cost = (race.t.pit_loss_s * race.t.pit_loss_sc_factor).toFixed(0);
       if (call) return msg("driver", "sc", "安全車！入唔入站？",
@@ -239,7 +254,70 @@
         `建議留喺賽道。套胎先跑咗 ${c.tyreAge} 圈，入站會失位，唔抵。`,
         [ch("留喺賽道", ["stay"], `保住位置；套胎先 ${c.tyreAge} 圈，仲好新`, "如果好多對手入站，佢哋重開後有新胎優勢"), pitChoice(pitK)]);
     }
-    if (race.scLapsLeft > 0 || lap < 2) return null;
+    if (race.scLapsLeft > 0 || (lap < 2 && event !== "wx")) return null;
+
+    // --- weather ---------------------------------------------------------
+    if (race.wx) {
+      // judge tyres by where the track is heading over the next lap or two, not only by how wet it is this second
+      const target = Math.min(1, race.rain * 1.15);
+      const w = Math.max(0, Math.min(1, race.wet + (target - race.wet) * 0.6));
+      const trend = target > race.wet + 0.08 ? "，仲濕緊" : target < race.wet - 0.08 ? "，乾緊" : "";
+      const onWet = race.isWetTyre(c.compound), wl = (k) => race.wetLossOf(k, w);
+      const fc = race.wx.forecast(race.time), raining = fc.find((f) => f.kind === "raining"), coming = fc.find((f) => f.kind === "coming" && f.prob >= 0.4);
+      const lapS = c.lapTimes.length ? Math.min(c.lapTimes[c.lapTimes.length - 1], race.t.base_lap_s * 1.3) : race.t.base_lap_s;
+      const pitS = Math.round(race.t.pit_loss_s), wetPct = Math.round(race.wet * 100) + "%" + trend;
+      const bestWet = wl("I") <= wl("W") ? "I" : "W";
+      const RN = { I: "半雨胎", W: "全雨胎" };
+      const outlook = raining ? `雷達估雨仲會落約 ${Math.max(1, Math.round(raining.left / 60))} 分鐘（約 ${Math.max(1, Math.round(raining.left / lapS))} 圈）。` : race.rain > 0.02 ? "" : "雨已經停咗，路面會慢慢乾。";
+      if (!onWet && left > 2 && !c.pendingPit) {
+        const d = wl(c.compound) - wl(bestWet);
+        if (d > 1.2 && !cool("rain", 1)) {
+          const risk = race.wetRiskOf(c.compound, w);
+          const mk = (k) => ch(`本圈入站換${RN[k]}`, ["pit", k], `而家每圈快過光頭胎約 ${(wl(c.compound) - wl(k)).toFixed(1)} 秒；失誤同撞車風險大減`,
+            `入站蝕約 ${pitS} 秒；如果雨好快停，要再入站換返光頭胎（再蝕 ${pitS} 秒）` + (k === "W" ? "；細雨時全雨胎慢過半雨胎" : "；雨勢再大就要換全雨胎"));
+          const stay = ch("再跑一圈睇定啲", ["wxstay"], `如果雨好快停，慳返兩次入站（約 ${pitS * 2} 秒）`, `每圈蝕約 ${d.toFixed(1)} 秒；光頭胎喺濕地失誤同撞車機會係平時約 ${risk.toFixed(0)} 倍`);
+          const choices = [mk(bestWet)];
+          if (bestWet === "I" && w > 0.6) choices.push(mk("W"));
+          if (bestWet === "W") choices.push(mk("I"));
+          choices.push(stay);
+          const mm = msg("driver", "rain", "路面好滑，抓地力跌緊！要唔要換雨胎？", `路面濕度 ${wetPct}，${RN[bestWet]}而家每圈快約 ${d.toFixed(1)} 秒。${outlook}`, d > 2 ? choices : [stay].concat(choices.slice(0, -1)));
+          if (d <= 2) mm.noRec = true;
+          return mm;
+        }
+      }
+      if (onWet && left > 2 && !c.pendingPit) {
+        const dDry = wl(c.compound) - wl("M"), other = c.compound === "I" ? "W" : "I", dSwap = wl(c.compound) - wl(other);
+        if (dDry > 1.0 && !cool("dry", 1)) {
+          const k = T.finishPlan(left - 1, c.compoundsUsed)[0];
+          const go = ch(`本圈入站換${TN[k]}`, ["pit", k], `光頭胎而家每圈快約 ${dDry.toFixed(1)} 秒；雨胎喺乾地磨得好快`, `入站蝕約 ${pitS} 秒；賽道仲有濕位（濕度 ${wetPct}），出站頭幾圈易失誤` + (coming ? `；預報約 ${Math.round(coming.eta / 60)} 分鐘後可能再落雨` : ""));
+          const stay = ch("再等一圈", ["wxstay"], "等路面再乾啲先換，穩陣啲", `每圈蝕約 ${dDry.toFixed(1)} 秒，雨胎過熱會越嚟越慢`);
+          const mm = msg("driver", "dry", "乾線出嚟喇，雨胎開始過熱。換唔換返光頭胎？", `路面濕度 ${wetPct}。${outlook}`, dDry > 1.5 && race.rain < 0.05 ? [go, stay] : [stay, go]);
+          if (!(dDry > 1.5 && race.rain < 0.05)) mm.noRec = true;
+          return mm;
+        }
+        if (dSwap > 1.5 && !cool("swapwet", 3)) {
+          return msg("driver", "rain", other === "W" ? "雨越落越大，半雨胎排唔切水！" : "雨細咗，全雨胎太慢。", `路面濕度 ${wetPct}，${RN[other]}而家每圈快約 ${dSwap.toFixed(1)} 秒。${outlook}`,
+            [ch(`本圈入站換${RN[other]}`, ["pit", other], `每圈快約 ${dSwap.toFixed(1)} 秒`, `入站蝕約 ${pitS} 秒；雨勢再變又要再換`),
+              ch("留喺賽道", ["wxstay"], "唔使蝕入站時間", `每圈蝕約 ${dSwap.toFixed(1)} 秒` + (other === "W" ? "，水多時半雨胎易打滑失控" : ""))]);
+        }
+      }
+      if (race.wet <= 0.1 && !onWet && coming && coming.eta < 720 && left > 6 && !cool("forecast", 8)) {
+        const lapEta = lap + Math.ceil(coming.eta / lapS);
+        const size = coming.peak > 0.7 ? "大雨" : coming.peak > 0.45 ? "中雨" : "細雨";
+        const text = `天氣雷達：約 ${Math.max(1, Math.round(coming.eta / 60))} 分鐘後（大約第 ${lapEta} 圈）可能落雨，機率 ${Math.round(coming.prob * 100)}%，預計${size}，持續約 ${Math.round(coming.dur / 60)} 分鐘。`;
+        if (nextStop && nextStop[0] > lap && nextStop[0] <= lapEta + 1 && lapEta + 2 < N - 1) {
+          const mm = msg("eng", "forecast", text, "預報唔係次次準，時間亦可能有幾分鐘出入。原定入站啱啱喺落雨之前。",
+            [ch(`延遲到第 ${lapEta + 2} 圈先入站`, ["plan", [[lapEta + 2, nextStop[1]]].concat(future.slice(1))], `如果真係落，一次入站直接換雨胎，慳一次站（約 ${pitS} 秒）`, `如果冇落或者遲落，舊胎要跑多 ${lapEta + 2 - nextStop[0]} 圈，會慢，仲可能跑過極限`),
+              keep("照計劃", "唔賭天氣；冇落雨就完全冇損失", `如果真係落，啱啱換嘅新胎冇用，要再入站換雨胎（多蝕 ${pitS} 秒）`)]);
+          mm.noRec = true;
+          return mm;
+        }
+        mark("forecast");
+        return msg("eng", "weather", text, "暫時唔使改計劃。落雨時光頭胎會好快變慢，到時要即刻決定換唔換雨胎。", [keep("知道", "有心理準備", "預報可能唔準")]);
+      }
+      if (race.wet > 0.12 || onWet) return null;      // the dry-weather advice below does not apply
+    }
+    if (event === "wx") return null;
 
     // --- a rival near us has just stopped ------------------------------
     if (prev.b && prev.gb !== null && prev.gb < 3 && left > 6 && c.tyreAge >= 6 && !cool("covered", 3)) {

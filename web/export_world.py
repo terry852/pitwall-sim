@@ -17,7 +17,20 @@ from sim.models import MODES, load_world  # noqa: E402
 # risk orders for the pit wall and tyre sets that differ from one another.
 PLAY_RISK = {"fast_stop_gain_s": 0.8, "fast_stop_risk_factor": 4.0,
              "lunge_bonus": 0.18, "lunge_crash_prob": 0.02, "lunge_lockup_prob": 0.08}
-PLAY_WORLD = {"tyre_set_sigma": 0.12}
+PLAY_WORLD = {
+    "tyre_set_sigma": 0.12,
+    # pit crews: stop errors depend on skill (pit_crew) and on how well the crew works together
+    "crew_model": True,
+    # weather: chance of rain in a race is set high so the demo shows it often (real dry-race share is far higher)
+    "weather": {"rain_chance": 0.4, "start_wet": 0.1, "false_alarm": 0.35,
+                "to_wet_s": 2.0, "to_dry_s": 1.5, "swap_wet_s": 2.5},
+}
+PLAY_COMPOUNDS = {      # rain tyres: intermediate and full wet
+    "I": {"offset_s": 0.0, "deg_s_per_lap": 0.05, "cliff_lap": 30, "cliff_s_per_lap2": 0.03, "wet": True},
+    "W": {"offset_s": 0.0, "deg_s_per_lap": 0.04, "cliff_lap": 36, "cliff_s_per_lap2": 0.03, "wet": True},
+}
+PLAY_COHESION = {"Vortex": 0.9, "Helix": 0.85, "Kestrel": 0.8, "Aurora": 0.6, "Meridian": 0.7, "Titan": 0.75,
+                 "Nova": 0.65, "Orion": 0.7, "Falcon": 0.6, "Zenith": 0.55, "Cobalt": 0.5}
 
 
 def world_json(data_path=ROOT / "data" / "demo_season.json", play: bool = False) -> dict:
@@ -32,6 +45,10 @@ def world_json(data_path=ROOT / "data" / "demo_season.json", play: bool = False)
                         "consistency": d.consistency, "tyre_mgmt": d.tyre_mgmt, "racecraft": d.racecraft,
                         "aggression": d.aggression, "player": d.player})
     compounds = {k: {f: v for f, v in asdict(c).items() if f != "code"} for k, c in w.compounds.items()}
+    if play:
+        compounds.update(PLAY_COMPOUNDS)
+        for name, t in teams.items():
+            t["crew_cohesion"] = PLAY_COHESION.get(name, 0.7)
     return {"track": asdict(w.track), "compounds": compounds, "teams": teams, "drivers": drivers,
             "model": w.model, "modes": MODES}
 

@@ -42,6 +42,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   </div>
   <div style="display:flex;align-items:baseline;gap:6px"><span id="lapNow" class="num">1</span><span class="num mute" style="font-size:18px">/ <span id="lapAll">57</span> 圈</span></div>
   <div id="flag"><i></i><span id="flagText">等候起步</span></div>
+  <div id="wx" class="mute" style="display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px"></div>
   <div id="speed" role="group" aria-label="比賽速度">
     <button id="pause" aria-label="暫停或繼續">❚❚</button>
     <button data-x="1">1×</button><button data-x="4">4×</button><button data-x="10" class="on">10×</button><button data-x="30">30×</button><button data-x="90">90×</button>
@@ -165,7 +166,13 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .opt .e{text-align:right;font:500 16px 'Barlow Condensed',sans-serif;white-space:nowrap}
 .ord{min-height:40px;border:1px solid #3A4250;border-radius:8px;background:transparent;font-size:13px;padding:6px 10px}
 .ord:disabled{opacity:.4;cursor:default}
-.ord.live{border-color:var(--red);color:#FF8A8A}#modeNote,#compNote,#boxNote,#rule,#stopNote{min-height:36px}#rule.off{visibility:hidden}
+.ord.live{border-color:var(--red);color:#FF8A8A}#boxNote,#rule{min-height:36px}
+.pcl{display:flex;flex-direction:column;gap:6px}
+.pcr{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;padding:6px 8px;border-radius:6px;font-size:12px;line-height:1.5}
+.pcr.on{background:var(--soft)}
+.pcr>b{font-weight:600;color:var(--mute)}
+.pcr.on>b{color:var(--text)}
+.rainT[hidden]{display:none}#rule.off{visibility:hidden}
 .warn{color:var(--amber)}
 </style>
 <aside id="side" aria-label="車手狀態同指令">
@@ -199,14 +206,14 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
         <button data-m="conserve">保胎</button><button data-m="standard">標準</button><button data-m="push">推進</button><button data-m="attack">攻擊</button>
       </div>
     </div>
-    <div id="modeNote" class="note"></div>
+    <div id="modeNote" class="pcl"></div>
     <div style="display:flex;align-items:center;gap:10px">
       <span class="mute" style="width:34px;font-size:12px">換胎</span>
-      <div id="comps" class="seg" role="group" aria-label="入站換邊種胎" style="flex:1;grid-template-columns:repeat(3,minmax(0,1fr))">
-        <button data-c="S">軟胎</button><button data-c="M">中胎</button><button data-c="H">硬胎</button>
+      <div id="comps" class="seg" role="group" aria-label="入站換邊種胎" style="flex:1;grid-template-columns:repeat(auto-fit,minmax(44px,1fr))">
+        <button data-c="S">軟胎</button><button data-c="M">中胎</button><button data-c="H">硬胎</button><button data-c="I" class="rainT">半雨</button><button data-c="W" class="rainT">全雨</button>
       </div>
     </div>
-    <div id="compNote" class="note"></div>
+    <div id="compNote" class="pcl"></div>
     <button id="box">本圈入站</button>
     <div id="boxNote" class="note"></div>
     <div style="display:flex;align-items:center;gap:10px">
@@ -215,8 +222,9 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
         <button data-f="0">穩陣</button><button data-f="1">搏快</button>
       </div>
     </div>
-    <div id="stopNote" class="note"></div>
+    <div id="stopNote" class="pcl"></div>
     <button id="lunge" class="ord">強攻前車三圈（有風險）</button>
+    <div id="lungeNote" class="pcl"></div>
     <button id="swap" class="ord">隊令</button>
   </div>
 </aside>
@@ -271,7 +279,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 
 </div>
 
-<p class="note" style="margin:0 4px">原型。車隊、車手同賽道全部虛構。比賽數值按 71 場真實比賽嘅公開數據校準；未有天氣、排位賽、賽車調校同罰則。<span id="seed"></span></p>
+<p class="note" style="margin:0 4px">原型。車隊、車手同賽道全部虛構。比賽數值按 71 場真實比賽嘅公開數據校準；未有排位賽、賽車調校同罰則。天氣、風險指令同維修組模型係試玩設定，未按真實數據校準；為咗方便試，落雨機會調高到約四成。<span id="seed"></span></p>
 </div>
 
 <style>
@@ -294,6 +302,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
       <li>揀車手，再改<b style="color:var(--text)">跑法</b>或者叫佢<b style="color:var(--text)">本圈入站</b>。</li>
       <li><b style="color:var(--text)">無線電</b>一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
       <li><b style="color:var(--text)">策略</b>一格列出幾個方案同預計名次，撳一下就照做。</li>
+      <li><b style="color:var(--text)">天氣</b>：頂部有即時天氣、路面濕度同預報。預報有機率同時間誤差，唔係次次準。落雨要換半雨胎或者全雨胎。</li>
       <li>有啲嘢工程師計唔到，要你自己判斷：車手對輪胎嘅感覺、截聽到嘅對手情報、強攻同搏快換胎呢類風險指令。</li>
       <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
       <li>安全車出動時入站，蝕嘅時間少啲，但會失位。</li>
@@ -310,8 +319,8 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 <script>
 const WORLD_RAW = /*__WORLD__*/null;
 const TEAM = {Aurora:'#FF8A1F',Vortex:'#3B82F6',Helix:'#10B981',Kestrel:'#E11D48',Meridian:'#A855F7',Titan:'#EAB308',Nova:'#06B6D4',Orion:'#F472B6',Falcon:'#94A3B8',Zenith:'#84CC16',Cobalt:'#6366F1'};
-const TYRE = {S:'#FF5C5C',M:'#F5C518',H:'#E8ECF2'};
-const TNAME = {S:'軟胎',M:'中胎',H:'硬胎'};
+const TYRE = {S:'#FF5C5C',M:'#F5C518',H:'#E8ECF2',I:'#3DD68C',W:'#4C9BFF'};
+const TNAME = {S:'軟胎',M:'中胎',H:'硬胎',I:'半雨胎',W:'全雨胎'};
 const MNAME = {conserve:'保胎',standard:'標準',push:'推進',attack:'攻擊'};
 const NAMES = {CHE:'陳家朗',FEL:'馮樂賢'};
 const $ = (id) => document.getElementById(id);
@@ -383,6 +392,15 @@ function drawHeader() {
   else if (snap.chequered) { text = '方格旗'; col = 'var(--text)'; bg = 'var(--line)'; }
   else if (snap.sc) { text = '安全車 · 仲有約 ' + snap.scLapsLeft + ' 圈'; col = 'var(--amber)'; bg = 'rgba(255,176,32,.14)'; }
   f.style.color = col; f.style.background = bg; $('flagText').textContent = text;
+  if (snap.weather) {
+    const r = snap.rain, now = r > 0.6 ? '大雨' : r > 0.3 ? '中雨' : r > 0.02 ? '細雨' : snap.wet > 0.1 ? '雨停，路面仲濕' : '乾';
+    const fc = snap.forecast, rn = fc.find((f) => f.kind === 'raining'), cm = fc.find((f) => f.kind === 'coming' && f.prob >= 0.25);
+    const size = (p) => p > 0.7 ? '大雨' : p > 0.45 ? '中雨' : '細雨';
+    const f = [rn ? `雨仲會落約 ${Math.max(1, Math.round(rn.left / 60))} 分鐘` : '', cm ? `約 ${Math.max(1, Math.round(cm.eta / 60))} 分鐘後${size(cm.peak)} · 機率 ${Math.round(cm.prob * 100)}%` : ''].filter(Boolean).join('；') || '未見有雨';
+    const hot = r > 0.02 || snap.wet > 0.1;
+    $('wx').innerHTML = `<span>天氣 <b style="font-weight:500;color:${hot ? '#7CC4FF' : 'var(--text)'}">${now}</b></span><span>路面濕度 <b style="font-weight:500;color:${hot ? '#7CC4FF' : 'var(--text)'}">${Math.round(snap.wet * 100)}%</b></span><span>預報 <b style="font-weight:500;color:${cm || rn ? 'var(--amber)' : 'var(--text)'}">${f}</b></span>`;
+    line.style.stroke = snap.wet > 0.03 ? `rgb(${Math.round(58 - 20 * snap.wet)},${Math.round(66 + 30 * snap.wet)},${Math.round(80 + 75 * snap.wet)})` : '';
+  }
   $('pause').textContent = paused ? '▶' : '❚❚';
   $('pause').classList.toggle('on', paused && started);
 }
@@ -447,34 +465,67 @@ function drawSide() {
 
   drawOptions(c);
   drawSwap(c, live);
+  const row = (name, on, pros, cons) => `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
   for (const b of $('stopMode').children) b.classList.toggle('on', (b.dataset.f === '1') === c.fastStop);
-  const M = world.model;
-  $('stopNote').textContent = c.fastStop ? `搏快：停站快約 ${M.fast_stop_gain_s} 秒，但出錯機會由 ${Math.round(M.pit_slow_prob * 100)}% 升到 ${Math.round(M.pit_slow_prob * M.fast_stop_risk_factor * 100)}%（出錯蝕 2 至 8 秒）。` : '穩陣：正常換胎。差距好窄先值得搏快。';
-  const lg = $('lunge');
+  const cr = c.crew, pcnt = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0);
+  if (cr) {
+    const coh = cr.cohesion === null ? '' : `、默契 ${Math.round(cr.cohesion * 100)}`;
+    $('stopNote').innerHTML = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次蝕 2 至 8 秒。</div>`
+      + row('穩陣', !c.fastStop, [`成功率 ${pcnt(1 - cr.safeErr)}%`], [`出錯機會 ${pcnt(cr.safeErr)}%`, '冇額外時間賺'])
+      + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]);
+  }
+  const lg = $('lunge'), pcx = live ? race.passChance(c.code) : null;
   lg.disabled = !live || snap.sc || c.inPit;
   lg.classList.toggle('live', c.lunge > 0);
-  lg.textContent = c.lunge > 0 ? `強攻中，仲有 ${c.lunge} 圈` : '強攻前車三圈（有風險）';
+  lg.textContent = c.lunge > 0 ? `取消強攻（仲有 ${c.lunge} 圈）` : '強攻前車三圈（有風險）';
+  if (pcx) {
+    const three = (p) => Math.round((1 - Math.pow(1 - p, 3)) * 100);
+    const dnf3 = (1 - Math.pow(1 - (1 - pcx.lunge) * pcx.crash, 3)) * 100, lock3 = (1 - Math.pow(1 - (1 - pcx.lunge) * pcx.lock, 3)) * 100;
+    const near = c.gapAhead !== null && c.gapAhead < 1.5;
+    $('lungeNote').innerHTML = `<div class="note">對前車 ${pcx.ahead}${near ? '' : `（而家差 ${c.gapAhead === null ? '–' : c.gapAhead.toFixed(1)} 秒，要追到貼住先出到手）`}。每圈最多出手一次；數字係工程師按兩架車圈速估計。</div>`
+      + row('平時', c.lunge === 0, [`每次出手成功率約 ${Math.round(pcx.base * 100)}%，三圈內過到約 ${three(pcx.base)}%`, '失敗冇後果，跟返喺後面'], ['成功率低，可能一直被阻住'])
+      + row('強攻', c.lunge > 0, [`每次出手成功率約 ${Math.round(pcx.lunge * 100)}%，三圈內過到約 ${three(pcx.lunge)}%`],
+        [`每次失敗：${Math.round(pcx.lock * 100)}% 鎖死衝闊（蝕 1.5 至 3.5 秒兼磨胎），${Math.round(pcx.crash * 100)}% 撞欄退賽`, `三圈計：鎖死約 ${lock3.toFixed(0)}%，退賽約 ${dnf3.toFixed(1)}%`]);
+  } else $('lungeNote').innerHTML = '<div class="note">前面冇車可以攻。</div>';
   $('auto').textContent = c.auto ? '開' : '關';
   $('auto').classList.toggle('on', c.auto);
   $('autoNote').textContent = c.auto ? '按計劃同安全車情況自動入站' : '只有你叫先會入站';
   const stopsLeft = c.plan.length - 1 - c.stops;
-  $('rule').classList.toggle('off', !(live && c.used.length < 2 && (!c.auto || stopsLeft <= 0) && !c.pendingPit));
+  $('rule').classList.toggle('off', !(live && !snap.ruleOff && c.used.length < 2 && (!c.auto || stopsLeft <= 0) && !c.pendingPit));
 
   for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === c.mode);
-  const md = world.modes[c.mode];
-  $('modeNote').textContent = c.mode === 'standard'
-    ? '標準：車手自己判斷，前後冇車時會收油保胎' + (c.ease > 0 ? '（而家每圈收約 ' + c.ease.toFixed(1) + ' 秒）。' : '。')
-    : `${MNAME[c.mode]}：每圈${md.pace_s < 0 ? '快' : '慢'}約 ${Math.abs(md.pace_s).toFixed(2)} 秒，輪胎耗損 ${md.wear > 1 ? '+' : '−'}${Math.round(Math.abs(md.wear - 1) * 100)}%，電池每圈 ${md.energy > 0 ? '+' : ''}${md.energy}%。` + (c.energy <= 3 && md.pace_s < 0 ? ' 電池用盡，催谷無效。' : '');
+  const MD = world.modes, pc100 = (x) => Math.round(Math.abs(x - 1) * 100);
+  const lowBat = c.energy <= 3 ? '電池用盡，而家冇效' : `電池低過 3% 就失效（而家 ${Math.round(c.energy)}%）`;
+  $('modeNote').innerHTML =
+    row('保胎', c.mode === 'conserve', [`輪胎耗損少 ${pc100(MD.conserve.wear)}%，套胎撐耐啲`, `電池每圈 +${MD.conserve.energy}%`], [`每圈慢約 ${MD.conserve.pace_s.toFixed(2)} 秒，易被後車追近`])
+    + row('標準', c.mode === 'standard', ['車手自己判斷；前後冇車時自動收油保胎' + (c.ease > 0 ? `（而家每圈收 ${c.ease.toFixed(1)} 秒）` : ''), '唔額外耗胎耗電'], ['冇額外速度去追或者守'])
+    + row('推進', c.mode === 'push', [`每圈快約 ${Math.abs(MD.push.pace_s).toFixed(2)} 秒`], [`輪胎耗損多 ${pc100(MD.push.wear)}%，早啲到極限`, `電池每圈 ${MD.push.energy}%；${lowBat}`])
+    + row('攻擊', c.mode === 'attack', [`每圈快約 ${Math.abs(MD.attack.pace_s).toFixed(2)} 秒，最快`], [`輪胎耗損多 ${pc100(MD.attack.wear)}%`, `電池每圈 ${MD.attack.energy}%，幾圈就用完；${lowBat}`]);
+
+  // which tyre to fit
+  const wetNow = Math.max(0, Math.min(1, snap.wet + (Math.min(1, snap.rain * 1.15) - snap.wet) * 0.6));   // where the track is heading, as the engineer judges it
+  const left = Math.max(0, snap.laps - c.lap - 1), CP = world.compounds, wl = PitwallEngine.wetLoss, wr = PitwallEngine.wetRisk;
+  const bestWet = wl('I', wetNow) <= wl('W', wetNow) ? 'I' : 'W';
+  for (const b of $('comps').querySelectorAll('.rainT')) b.hidden = !snap.weather;
   if (pickStint[sel] !== c.stops) { pickStint[sel] = c.stops; pickComp[sel] = null; }   // a new stint: forget the last choice
   if (!pickComp[sel]) {
     const nxt = c.plan[1 + c.stops];
-    const left0 = snap.laps - c.lap - 1;
-    pickComp[sel] = nxt ? nxt[1] : (['H', 'M', 'S'].find((k) => c.life[k] >= left0 && (c.used.length > 1 || !c.used.includes(k))) || 'H');
+    pickComp[sel] = wetNow > 0.22 ? bestWet : nxt ? nxt[1] : (['H', 'M', 'S'].find((k) => c.life[k] >= left && (c.used.length > 1 || !c.used.includes(k))) || 'H');
   }
   for (const b of $('comps').children) b.classList.toggle('on', b.dataset.c === pickComp[sel]);
-  const left = snap.laps - c.lap - 1;
-  const life = c.life[pickComp[sel]];
-  $('compNote').textContent = `${TNAME[pickComp[sel]]}喺呢部車大約用到 ${life} 圈；入站後仲有 ${Math.max(0, left)} 圈` + (life < left ? '，要再入一次站。' : '，可以跑到完。');
+  const reach = (k) => `入站後仲有 ${left} 圈：${c.life[k] >= left ? '可以跑到完' : '跑唔到完，要再入一次站'}`;
+  const wetCon = (k) => wetNow > 0.05 ? `路面濕度 ${Math.round(snap.wet * 100)}%${wetNow > snap.wet + 0.05 ? '，仲濕緊' : wetNow < snap.wet - 0.05 ? '，乾緊' : ''}：未來一兩圈光頭胎每圈蝕約 ${wl(k, wetNow).toFixed(1)} 秒，失誤同撞車機會約 ${wr(k, wetNow).toFixed(0)} 倍` : '';
+  const vsSlick = (k) => { const d = wl('M', wetNow) - wl(k, wetNow); return `未來一兩圈每圈比光頭胎${d >= 0 ? '快' : '慢'}約 ${Math.abs(d).toFixed(1)} 秒`; };
+  let rows =
+    row('軟胎', pickComp[sel] === 'S', [`新胎時每圈快過中胎 ${Math.abs(CP.S.offset_s).toFixed(2)} 秒`, '起步同出站頭幾圈最有抓地力'], [`喺呢部車只用到約 ${c.life.S} 圈，衰退最快（每圈 +${CP.S.deg_s_per_lap.toFixed(2)} 秒）`, reach('S'), wetCon('S')])
+    + row('中胎', pickComp[sel] === 'M', [`速度同壽命平衡，約用到 ${c.life.M} 圈`, reach('M')], [`新胎慢過軟胎 ${Math.abs(CP.S.offset_s).toFixed(2)} 秒；比硬胎早約 ${c.life.H - c.life.M} 圈到極限`, wetCon('M')])
+    + row('硬胎', pickComp[sel] === 'H', [`最耐用，約用到 ${c.life.H} 圈，衰退最慢（每圈 +${CP.H.deg_s_per_lap.toFixed(2)} 秒）`, reach('H')], [`新胎時每圈慢過中胎 ${CP.H.offset_s.toFixed(2)} 秒`, wetCon('H')]);
+  if (snap.weather) rows +=
+    row('半雨', pickComp[sel] === 'I', ['路面濕度約 25% 至 90% 時最快', wetNow > 0.05 ? vsSlick('I') : ''], [`乾地過熱，每圈慢約 ${wl('I', 0).toFixed(0)} 秒兼磨得快`, '大雨時排水唔夠，易打滑'])
+    + row('全雨', pickComp[sel] === 'W', ['大雨（濕度約 90% 以上）時最快、最穩陣', wetNow > 0.05 ? vsSlick('W') : ''], [`細雨或乾地好慢（乾地每圈慢約 ${wl('W', 0).toFixed(0)} 秒）`]);
+  if (!snap.ruleOff && c.used.length < 2) rows += `<div class="note">規則：乾地比賽最少要用兩種光頭胎。你暫時只用過${c.used.map((k) => TNAME[k]).join('、')}。</div>`;
+  if (snap.ruleOff) rows += `<div class="note">賽會已宣佈濕地比賽，唔使再用兩種光頭胎。</div>`;
+  $('compNote').innerHTML = rows;
   const box = $('box');
   box.disabled = !live || c.inPit || snap.chequered;
   box.classList.toggle('wait', !!c.pendingPit);
@@ -489,7 +540,11 @@ function drawOptions(c) {
   const rc = race.byCode[c.code];
   const key = [c.code, c.lap, snap.sc, c.pendingPit, c.stops, c.inPit, JSON.stringify(rc.plan), snap.over].join('|');
   if (key !== projKey) { projKey = key; proj = PitwallEngineer.project(race, c.code); }
-  if (!proj) { $('opts').innerHTML = `<div class="opt on"><span class="k">–</span><span>${planText(c)}</span><span></span></div>`; return; }
+  if (!proj) {
+    const wetTalk = snap.wet > 0.1 || PitwallEngine.WET[c.compound];
+    $('opts').innerHTML = `<div class="opt on"><span class="k">–</span><span>${wetTalk ? '<b style="font-weight:600">濕地期間冇策略預測</b><br><small>乾胎嘅計算喺濕地唔適用。換胎時機睇無線電嘅天氣建議同上面嘅預報。</small>' : planText(c)}</span><span></span></div>`;
+    return;
+  }
   $('opts').innerHTML = proj.options.map((o, i) => {
     const d = o.delta;
     const diff = i === 0 ? '' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
@@ -507,7 +562,7 @@ function drawSwap(c, live) {
 
 // ---- radio: the engineer's advice and the drivers' questions -----------
 let inbox = {}, mem = {}, advLap = {}, scPrev = false, autoPause = true, pausedByRadio = false;
-const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale', 'intel', 'feel']);
+const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale', 'intel', 'feel', 'rain', 'dry', 'forecast']);
 function post(m) {
   if (!m) return;
   inbox[m.code] = m;
@@ -521,6 +576,10 @@ function radioTick() {
     const rc = race.byCode[code];
     mem[code] = mem[code] || {};
     if (sc && !scPrev) post(PitwallEngineer.advise(race, code, mem[code], 'sc'));
+    if (race.wx && rc.lap === advLap[code] && !inbox[code] && race.time - (mem[code].wxAt || 0) > 3) {
+      mem[code].wxAt = race.time;                    // weather does not wait for the end of the lap
+      post(PitwallEngineer.advise(race, code, mem[code], 'wx'));
+    }
     if (rc.lap === advLap[code]) continue;
     advLap[code] = rc.lap;
     const me = mem[code];
@@ -537,6 +596,7 @@ function act(code, a) {
   else if (a[0] === 'mode') { race.setMode(code, a[1]); me.revertAt = a[2] ? race.byCode[code].lap + a[2] : null; }
   else if (a[0] === 'letby') { if (race.orderLetBy(a[1]) === 'refused') say(race.byCode[code].lap + 1, 'e', `${a[1]} 唔肯讓路。`, 'mine'); }
   else if (a[0] === 'lunge') race.orderLunge(code, a[1]);
+  else if (a[0] === 'wxstay') race.weatherHold(code);
   else if (a[0] === 'plan') { race.setPlan(code, a[1]); if (!race.byCode[code].auto) race.setAuto(code, true); }
 }
 function drawInbox() {
@@ -615,6 +675,16 @@ function comment(lap, text) {
     say(lap, 'a', `${m[1]} 強攻 ${m[2]}，遲煞入彎，煞唔切！`, 'big');
   } else if ((m = text.match(/^(\w+) locks up attacking (\w+), loses ([\d.]+)s$/))) {
     say(lap, 'a', `${m[1]} 強攻 ${m[2]} 鎖死前輪，衝闊咗，蝕 ${m[3]} 秒，仲磨平咗條胎。`, isMine(m[1]) ? 'mine' : '');
+  } else if (text === 'Rain starts') {
+    say(lap, 'a', '開始落雨喇！', 'big');
+    say(lap, 'b', '光頭胎喺濕地好快冇抓地力。邊個夠膽留喺出面、邊個即刻換雨胎，就睇呢幾圈。');
+  } else if (text === 'Rain stops') {
+    say(lap, 'a', '雨停咗，路面開始乾。', 'big');
+    say(lap, 'b', '而家要估幾時換返光頭胎：早咗會打滑，遲咗雨胎過熱蝕時間。');
+  } else if (text === 'Track declared wet') {
+    say(lap, 'b', '賽會宣佈濕地比賽，唔使再用兩種光頭胎。');
+  } else if ((m = text.match(/^\[pit wall\] (\w+): lunge off$/))) {
+    say(lap, 'w', `${m[1]}，收返，唔好再搏。`, 'mine');
   } else if ((m = text.match(/^\[pit wall\] (\w+): lunge (\d+)$/))) {
     say(lap, 'w', `${m[1]}，呢 ${m[2]} 圈有機會就搏，風險我負責。`, 'mine');
   } else if ((m = text.match(/^(\w+) retires \(collision with (\w+)\)$/))) {
@@ -781,8 +851,8 @@ function frame(t) {
   tvTick(t);
   requestAnimationFrame(frame);
 }
-function newRace() {
-  const seed = (Date.now() % 1000000) + 1;
+function newRace(fixed) {
+  const seed = fixed || (Date.now() % 1000000) + 1;
   race = new PitwallEngine.Race(world, seed, 0.1);
   inbox = {}; mem = {}; advLap = {}; scPrev = false; pausedByRadio = false; projKey = '';
   seenEvents = 0; lines = []; lastCallLap = 0; tvQueue = []; tvUntil = 0; hist = {}; lastLap = {}; pickComp = {}; pickStint = {}; finishedShown = false; acc = 0; started = false; paused = true;
@@ -830,7 +900,7 @@ $('opts').addEventListener('click', (e) => {
   drawAll(true);
 });
 $('stopMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { race.setFastStop(sel, b.dataset.f === '1'); drawAll(true); } });
-$('lunge').addEventListener('click', () => { if (started) { act(sel, ['lunge', 3]); drawAll(true); } });
+$('lunge').addEventListener('click', () => { if (started) { act(sel, ['lunge', car(sel).lunge > 0 ? 0 : 3]); drawAll(true); } });
 $('swap').addEventListener('click', () => {
   const mate = race.mateOf(sel);
   if (mate && started) act(sel, ['letby', mate.d.code]);
@@ -878,7 +948,7 @@ $('go').addEventListener('click', () => {
 document.addEventListener('keydown', (e) => { if (e.code === 'Space' && started && e.target === document.body) { e.preventDefault(); paused = !paused; drawAll(true); } });
 
 newRace();
-window.__pw = { get race() { return race; }, get snap() { return snap; } };
+window.__pw = { get race() { return race; }, get snap() { return snap; }, newRace };
 requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(frame); });
 </script>
 </body>
