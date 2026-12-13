@@ -59,6 +59,10 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 @media(min-width:700px){#tv{left:14.6%;top:31%;width:33.4%}}
 #ticker{margin-top:8px;min-height:38px;background:var(--soft);border-radius:8px;padding:8px 10px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #ticker b{font-weight:500;margin-right:8px}
+#wxBox{margin-top:8px;background:var(--soft);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+#wxBox[hidden]{display:none}
+#wxChart{max-width:440px}
+#wxChart text{font-family:'Barlow Condensed','Noto Sans HK',sans-serif}
 #tv text{font-family:'Barlow Condensed','Noto Sans HK',sans-serif}
 #track text{font-family:'Barlow Condensed','Noto Sans HK',sans-serif}
 /* "TV" replay: a schematic re-enactment of a highlight, drawn in the infield */
@@ -98,6 +102,11 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   <svg id="tv" viewBox="-5 -5 260 160" visibility="hidden" aria-hidden="true"></svg>
   </div>
   <div id="ticker" aria-live="polite"></div>
+  <div id="wxBox" hidden>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span class="ttl">天氣預報 · 未來 40 分鐘</span><span class="mute" style="font-size:12px" id="wxNow"></span></div>
+    <svg id="wxChart" viewBox="0 0 320 74" role="img" aria-label="未來 40 分鐘降雨預報同適用輪胎" style="width:100%;height:auto"></svg>
+    <div id="wxList" class="note" style="display:flex;flex-direction:column;gap:3px"></div>
+  </div>
 </section>
 
 <style>
@@ -292,7 +301,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 
 </div>
 
-<p class="note" style="margin:0 4px">原型。車隊、車手同賽道全部虛構。比賽數值按 71 場真實比賽嘅公開數據校準；未有排位賽、賽車調校同罰則。天氣、風險指令同維修組模型係試玩設定，未按真實數據校準；為咗方便試，落雨機會調高到約四成。<span id="seed"></span></p>
+<p class="note" style="margin:0 4px">原型。車隊、車手同賽道全部虛構。比賽數值按 71 場真實比賽嘅公開數據校準；未有排位賽、賽車調校同罰則。落雨、雨胎同換胎出錯已按真實比賽數據校準（濕地比賽只有 8 場，數字較粗）；強攻、每套輪胎嘅差異同預報準確度係設計數值，冇真實數據可以對。<span id="seed"></span></p>
 </div>
 
 <style>
@@ -304,6 +313,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 #dlg ul{margin:0;padding-left:18px;line-height:1.7;color:var(--mute)}
 #go{height:48px;border:0;border-radius:8px;background:var(--acc);color:var(--accText);font-weight:600;font-size:16px}
 #res{display:flex;flex-direction:column}
+#rainPick[hidden]{display:none}
 #res .trow{grid-template-columns:22px 4px 44px minmax(0,1fr) 40px}
 </style>
 <div id="veil"><div id="dlg" class="panel">
@@ -324,6 +334,10 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
     <p id="gridLine" style="margin-top:10px"></p>
   </div>
   <div id="res" hidden></div>
+  <div id="rainPick" style="display:flex;align-items:center;gap:10px">
+    <span class="mute" style="font-size:12px;white-space:nowrap">落雨機會</span>
+    <div id="rainMode" class="seg" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr))"><button data-r="real" class="on">真實（約 13%）</button><button data-r="demo">多雨試玩（40%）</button></div>
+  </div>
   <button id="go">開始比賽</button>
 </div></div>
 
@@ -422,6 +436,44 @@ function drawHeader() {
   $('pause').classList.toggle('on', paused && started);
 }
 
+// ---- weather forecast timeline -----------------------------------------
+function drawWeather() {
+  $('wxBox').hidden = !snap.weather;
+  if (!snap.weather) return;
+  const ol = snap.outlook, fc = snap.forecast, n = ol.length;
+  const lapS = world.track.base_lap_s * (1 + snap.wet * 0.15), lapAt = (min) => Math.min(snap.laps, Math.round(snap.lap + min * 60 / lapS));
+  const size = (p) => p > 0.6 ? '大雨' : p > 0.3 ? '中雨' : '細雨';
+  const X0 = 4, W = 312 / n, COL = { dry: '#56606F', I: TYRE.I, W: TYRE.W };
+  let g = '';
+  for (const v of [0.3, 0.6]) g += `<line x1="${X0}" y1="${44 - v * 40}" x2="316" y2="${44 - v * 40}" stroke="#252B36" stroke-width="1"/>`;
+  ol.forEach((b, i) => {
+    const h = Math.max(b.rain > 0.02 ? 2 : 0, b.rain * 40);
+    if (h) g += `<rect x="${(X0 + i * W + 1).toFixed(1)}" y="${(44 - h).toFixed(1)}" width="${(W - 2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="#4C9BFF" opacity="${(0.2 + 0.8 * b.prob).toFixed(2)}"/>`;
+    g += `<rect x="${(X0 + i * W).toFixed(1)}" y="48" width="${(W + 0.3).toFixed(1)}" height="6" fill="${COL[b.tyre]}"/>`;
+  });
+  g += `<line x1="${X0}" y1="44" x2="316" y2="44" stroke="#3A4250" stroke-width="1"/>`;
+  [[0, '而家', 'start'], [20, `+20 分 · 第 ${lapAt(20)} 圈`, 'middle'], [40, `+40 分 · 第 ${lapAt(40)} 圈`, 'end']].forEach(([m, t, a]) => {
+    g += `<text x="${X0 + 312 * m / 40}" y="68" text-anchor="${a}" font-size="11" fill="#7C8796">${t}</text>`;
+  });
+  $('wxChart').html = g;
+  const r = snap.rain;
+  $('wxNow').textContent = `而家：${r > 0.6 ? '大雨' : r > 0.3 ? '中雨' : r > 0.02 ? '細雨' : '冇落雨'} · 路面濕度 ${Math.round(snap.wet * 100)}%`;
+  const lines = [];
+  for (const f of fc) {
+    if (f.kind === 'raining') lines.push(`雨預計仲落約 ${Math.max(1, Math.round(f.left / 60))} 分鐘，到第 ${lapAt(f.left / 60)} 圈左右。`);
+    else if (f.prob >= 0.2) lines.push(`約 ${Math.max(1, Math.round(f.eta / 60))} 分鐘後（第 ${lapAt(f.eta / 60)} 圈左右）可能落${size(f.peak)}，機率 ${Math.round(f.prob * 100)}%，預計落約 ${Math.round(f.dur / 60)} 分鐘。`);
+  }
+  const NAME = { dry: '光頭胎', I: '半雨胎', W: '全雨胎' };
+  let cur = snap.wet > 0.02 || ol[0].tyre !== 'dry' ? ol[0].tyre : 'dry';
+  for (const b of ol) {
+    if (b.tyre !== cur) { lines.push(`路面：預計第 ${lapAt(b.min)} 圈左右${b.tyre === 'dry' ? '乾到可以用返光頭胎' : '濕到要用' + NAME[b.tyre]}。`); cur = b.tyre; }
+    if (lines.length >= 4) break;
+  }
+  if (!lines.length) lines.push('未來 40 分鐘未見有雨。');
+  $('wxList').html = lines.slice(0, 4).map((t) => `<span>${esc(t)}</span>`).join('')
+    + `<span style="color:var(--dim)">藍柱：雨勢，越淡越唔肯定。下面色帶：預計啱用嘅輪胎（灰＝光頭胎，綠＝半雨，藍＝全雨）。時間可以差幾分鐘，機率低嘅雨可能唔落。</span>`;
+}
+
 // ---- timing ----------------------------------------------------------
 function gapText(c, i) {
   if (c.dnf) return ['退賽', 'var(--dim)'];
@@ -489,7 +541,7 @@ function drawSide() {
   const cr = c.crew, pcnt = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0);
   if (cr) {
     const coh = cr.cohesion === null ? '' : `、默契 ${Math.round(cr.cohesion * 100)}`;
-    $('stopNote').html = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次蝕 2 至 8 秒。</div>`
+    $('stopNote').html = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次最少蝕 ${world.model.pit_fumble_min_s} 秒，平均約 ${(world.model.pit_fumble_min_s + world.model.pit_fumble_mean_s).toFixed(1)} 秒。另外每次入站有約 ${Math.round(cr.holdup * 100)}% 機會因為修車、罰時或者等位被阻（平均蝕約 ${Math.round(world.model.pit_holdup_min_s + world.model.pit_holdup_mean_s)} 秒），同手法無關。</div>`
       + row('穩陣', !c.fastStop, [`成功率 ${pcnt(1 - cr.safeErr)}%`], [`出錯機會 ${pcnt(cr.safeErr)}%`, '冇額外時間賺'])
       + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]);
   }
@@ -697,6 +749,8 @@ function comment(lap, text) {
     const tail = +t >= 4.5 ? '，慢咗，換胎出咗問題！' : +t <= 2.6 ? '，好快手！' : '。';
     say(lap, 'p', any([`${X} 入站，${TNAME[o]}跑咗 ${n} 圈，換上${TNAME[k]}。停站 ${t} 秒${tail}`, `${X} 入嚟喇，除低${TNAME[o]}，換${TNAME[k]}，${t} 秒${tail}`]), isMine(X) ? 'mine' : '');
     if (isMine(X) || posOf(X) <= 3) tvAdd({kind: 'pit', A: X, o, k, t, cap: `${X} 入站 · ${TNAME[o]} → ${TNAME[k]} · ${t} 秒`, pri: isMine(X) ? 3 : 1});
+  } else if ((m = text.match(/^(\w+) held in the pits$/))) {
+    if (isMine(m[1]) || posOf(m[1]) <= 10) say(lap, 'p', `${m[1]} 喺維修站被阻住，要修車或者服罰時，蝕咗好多時間。`, isMine(m[1]) ? 'mine' : '');
   } else if ((m = text.match(/^(\w+) mistake, loses ([\d.]+)s$/))) {
     if (isMine(m[1]) || (posOf(m[1]) <= 5 && +m[2] >= 2)) say(lap, 'a', any([`${m[1]} 喺彎心滑咗一下，蝕咗 ${m[2]} 秒。`, `${m[1]} 鎖死前輪衝闊咗，蝕 ${m[2]} 秒。`]), isMine(m[1]) ? 'mine' : '');
   } else if ((m = text.match(/^(\w+) lunges at (\w+) and hits the wall$/))) {
@@ -862,7 +916,7 @@ function drawAll(force) {
   const now = performance.now();
   if (force || now - lastTable > 200) {
     lastTable = now;
-    drawHeader(); drawTiming(); drawSide(); drawGaps(); drawFeed(); drawInbox();
+    drawHeader(); drawWeather(); drawTiming(); drawSide(); drawGaps(); drawFeed(); drawInbox();
   }
   if (snap.over && !finishedShown && !tvOn && !tvQueue.length) { drawHeader(); showResults(); }
 }
@@ -891,7 +945,7 @@ function newRace(fixed) {
   const g = mine.map((code) => { const c = car(code); return `${code} 第 ${c.grid} 位起步（${TNAME[c.compound]}）`; }).join('，');
   const sev = snap.tyreSeverity;
   const el = $('gridLine');
-  if (el) el.innerHTML = `排位結果：<b style="color:var(--text)">${g}</b>。<br>今場輪胎損耗：<b style="color:var(--text)">${sev > 1.15 ? '偏高，多數要兩停' : sev < 0.87 ? '偏低，一停為主' : '正常'}</b>。`;
+  if (el) el.innerHTML = `排位結果：<b style="color:var(--text)">${g}</b>。<br>今場輪胎損耗：<b style="color:var(--text)">${sev > 1.15 ? '偏高，多數要兩停' : sev < 0.87 ? '偏低，一停為主' : '正常'}</b>。` + (snap.weather ? `<br>天氣：<b style="color:var(--text)">${snap.wet > 0.2 ? '濕地起步' : snap.forecast.some((f) => f.kind === 'coming' && f.prob >= 0.3) ? '預報賽事期間可能落雨' : '暫時未見有雨'}</b>。` : '');
 }
 
 // ---- controls --------------------------------------------------------
@@ -960,6 +1014,14 @@ $('gapMode').addEventListener('click', (e) => {
   for (const x of $('gapMode').children) x.classList.toggle('on', x === b);
   drawAll(true);
 });
+const RAIN = { real: WORLD_RAW.model.weather ? WORLD_RAW.model.weather.rain_chance : 0, demo: 0.4 };
+$('rainMode').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || started || !world.model.weather) return;
+  world.model.weather.rain_chance = RAIN[b.dataset.r];
+  for (const x of $('rainMode').children) x.classList.toggle('on', x === b);
+  newRace();
+});
 $('go').addEventListener('click', () => {
   if (finishedShown) {
     $('dTitle').textContent = '示範大獎賽 · 正賽';
@@ -967,9 +1029,11 @@ $('go').addEventListener('click', () => {
     $('dBody').innerHTML = '<p id="gridLine"></p>';
     newRace();
     $('go').textContent = '開始比賽';
+    $('rainPick').hidden = false;
     return;
   }
   $('veil').hidden = true;
+  $('rainPick').hidden = true;
   started = true; paused = false;
   say(1, 'a', '五盞紅燈熄滅，比賽開始！', 'big');
   tvShow({kind: 'start', cap: '起步', pri: 4});

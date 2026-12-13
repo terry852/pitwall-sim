@@ -5,7 +5,7 @@
     "length_m": 5400,
     "laps": 57,
     "base_lap_s": 91.0,
-    "pit_loss_s": 20.7,
+    "pit_loss_s": 20.1,
     "pit_loss_sc_factor": 0.82,
     "overtake_difficulty": 0.45,
     "drs_zones": 2,
@@ -418,6 +418,13 @@
       "H": 3.5
     },
     "plan_stop_cost_s": 1.0,
-    "sc_stop_cost_s": 10.0
+    "sc_stop_cost_s": 10.0,
+    "pit_fumble_prob": 0.05,
+    "pit_fumble_min_s": 1.5,
+    "pit_fumble_mean_s": 3.0,
+    "pit_holdup_prob": 0.04,
+    "pit_holdup_min_s": 4.0,
+    "pit_holdup_mean_s": 22.0,
+    "pit_crew_spread_s": 8.0
   }
 }
