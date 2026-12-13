@@ -157,7 +157,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .sw button.on{border-color:var(--green);color:var(--green)}
 .note{font-size:12px;color:var(--mute);line-height:1.5}
 /* fixed heights: buttons must not move under the finger when the text changes */
-#opts{min-height:186px;display:flex;flex-direction:column;gap:6px}
+#opts{min-height:176px;display:flex;flex-direction:column;gap:6px}
 .opt{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:6px 8px;align-items:start;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:8px;padding:8px 10px;min-height:56px;line-height:1.4}
 .opt.on{border-color:var(--acc)}
 .opt .k{font:700 16px 'Barlow Condensed',sans-serif;color:var(--mute)}
@@ -172,7 +172,14 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .pcr.on{background:var(--soft)}
 .pcr>b{font-weight:600;color:var(--mute)}
 .pcr.on>b{color:var(--text)}
-.rainT[hidden]{display:none}#rule.off{visibility:hidden}
+.rainT[hidden]{display:none}
+.tabp{display:none;flex-direction:column;gap:10px}
+.tabp.on{display:flex}
+#cmdTabs button{height:42px;font-weight:600}
+#cmdTabs small{display:block;font-weight:400;font-size:11px;color:var(--mute);line-height:1.1}
+.more{align-self:flex-start;border:0;background:transparent;color:var(--acc);font-size:12px;padding:4px 8px}
+.doit{margin-top:6px;min-height:38px;border:0;border-radius:8px;background:var(--acc);color:var(--accText);font-weight:600;font-size:13px;padding:6px 14px}
+.opt{cursor:pointer}#rule.off{visibility:hidden}
 .warn{color:var(--amber)}
 </style>
 <aside id="side" aria-label="車手狀態同指令">
@@ -194,38 +201,44 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   <div class="panel card">
     <span class="ttl">策略</span>
     <div id="opts"></div>
-    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳一個方案就照做。</div>
+    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳一個方案睇好處壞處，再決定照唔照做。</div>
     <div class="sw"><span>由工程師叫入站<br><span class="mute" style="font-size:12px" id="autoNote"></span></span><button id="auto"></button></div>
     <div id="rule" class="note warn off">未用過第二種輪胎。規則要求正賽最少用兩種。</div>
   </div>
 
-  <div class="panel card">
-    <div style="display:flex;align-items:center;gap:10px">
-      <span class="mute" style="width:34px;font-size:12px">跑法</span>
-      <div id="modes" class="seg" role="group" aria-label="跑法" style="flex:1;grid-template-columns:repeat(4,minmax(0,1fr))">
+  <div class="panel card" id="cmd">
+    <div id="cmdTabs" class="seg" role="tablist" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <button data-t="mode" class="on">跑法</button><button data-t="pit">入站</button><button data-t="atk">進攻 · 隊令</button>
+    </div>
+    <div class="tabp on" data-t="mode">
+      <div id="modes" class="seg" role="group" aria-label="跑法" style="grid-template-columns:repeat(4,minmax(0,1fr))">
         <button data-m="conserve">保胎</button><button data-m="standard">標準</button><button data-m="push">推進</button><button data-m="attack">攻擊</button>
       </div>
+      <div id="modeNote" class="pcl"></div>
     </div>
-    <div id="modeNote" class="pcl"></div>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span class="mute" style="width:34px;font-size:12px">換胎</span>
-      <div id="comps" class="seg" role="group" aria-label="入站換邊種胎" style="flex:1;grid-template-columns:repeat(auto-fit,minmax(44px,1fr))">
-        <button data-c="S">軟胎</button><button data-c="M">中胎</button><button data-c="H">硬胎</button><button data-c="I" class="rainT">半雨</button><button data-c="W" class="rainT">全雨</button>
+    <div class="tabp" data-t="pit">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="mute" style="width:34px;font-size:12px">換胎</span>
+        <div id="comps" class="seg" role="group" aria-label="入站換邊種胎" style="flex:1;grid-template-columns:repeat(auto-fit,minmax(44px,1fr))">
+          <button data-c="S">軟胎</button><button data-c="M">中胎</button><button data-c="H">硬胎</button><button data-c="I" class="rainT">半雨</button><button data-c="W" class="rainT">全雨</button>
+        </div>
       </div>
-    </div>
-    <div id="compNote" class="pcl"></div>
-    <button id="box">本圈入站</button>
-    <div id="boxNote" class="note"></div>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span class="mute" style="width:34px;font-size:12px">換胎<br>手法</span>
-      <div id="stopMode" class="seg" role="group" aria-label="換胎手法" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr))">
-        <button data-f="0">穩陣</button><button data-f="1">搏快</button>
+      <div id="compNote" class="pcl"></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="mute" style="width:34px;font-size:12px">手法</span>
+        <div id="stopMode" class="seg" role="group" aria-label="換胎手法" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr))">
+          <button data-f="0">穩陣</button><button data-f="1">搏快</button>
+        </div>
       </div>
+      <div id="stopNote" class="pcl"></div>
+      <button id="box">本圈入站</button>
+      <div id="boxNote" class="note"></div>
     </div>
-    <div id="stopNote" class="pcl"></div>
-    <button id="lunge" class="ord">強攻前車三圈（有風險）</button>
-    <div id="lungeNote" class="pcl"></div>
-    <button id="swap" class="ord">隊令</button>
+    <div class="tabp" data-t="atk">
+      <button id="lunge" class="ord">強攻前車三圈（有風險）</button>
+      <div id="lungeNote" class="pcl"></div>
+      <button id="swap" class="ord">隊令</button>
+    </div>
   </div>
 </aside>
 
@@ -299,7 +312,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
     <p>你係 Aurora Racing 嘅領隊，負責 <b style="color:var(--text)">27 號 CHE</b> 同 <b style="color:var(--text)">8 號 FEL</b>。</p>
     <ul>
       <li>右上角可以暫停同轉速度。</li>
-      <li>揀車手，再改<b style="color:var(--text)">跑法</b>或者叫佢<b style="color:var(--text)">本圈入站</b>。</li>
+      <li>揀車手，喺指令區三個分頁落指令：<b style="color:var(--text)">跑法</b>、<b style="color:var(--text)">入站</b>、<b style="color:var(--text)">進攻 · 隊令</b>。</li>
       <li><b style="color:var(--text)">無線電</b>一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
       <li><b style="color:var(--text)">策略</b>一格列出幾個方案同預計名次，撳一下就照做。</li>
       <li><b style="color:var(--text)">天氣</b>：頂部有即時天氣、路面濕度同預報。預報有機率同時間誤差，唔係次次準。落雨要換半雨胎或者全雨胎。</li>
@@ -324,6 +337,8 @@ const TNAME = {S:'軟胎',M:'中胎',H:'硬胎',I:'半雨胎',W:'全雨胎'};
 const MNAME = {conserve:'保胎',standard:'標準',push:'推進',attack:'攻擊'};
 const NAMES = {CHE:'陳家朗',FEL:'馮樂賢'};
 const $ = (id) => document.getElementById(id);
+// el.html = '...' only touches the page when the content changed: a redraw between finger down and finger up would lose the tap
+Object.defineProperty(Element.prototype, 'html', { set(v) { if (this.__h !== v) { this.__h = v; this.innerHTML = v; } } });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const lapFmt = (t) => t == null ? '–' : Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0');
 const clockFmt = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); };
@@ -332,6 +347,8 @@ const tyreDot = (k) => `<span class="tyre" style="color:${TYRE[k]}">${k}</span>`
 const world = PitwallEngine.makeWorld(WORLD_RAW);
 const mine = world.drivers.filter((d) => d.player).map((d) => d.code);
 let race, snap, sel = mine[0], speed = 10, paused = true, started = false, acc = 0, lastT = 0, seenEvents = 0;
+const more = { mode: false, comp: false };
+let cmdTab = 'mode', openOpt = -1;
 let gapMode = 'lead', pickComp = {}, pickStint = {}, hist = {}, lastLap = {}, lastTable = 0, finishedShown = false;
 
 // ---- track -----------------------------------------------------------
@@ -398,7 +415,7 @@ function drawHeader() {
     const size = (p) => p > 0.7 ? '大雨' : p > 0.45 ? '中雨' : '細雨';
     const f = [rn ? `雨仲會落約 ${Math.max(1, Math.round(rn.left / 60))} 分鐘` : '', cm ? `約 ${Math.max(1, Math.round(cm.eta / 60))} 分鐘後${size(cm.peak)} · 機率 ${Math.round(cm.prob * 100)}%` : ''].filter(Boolean).join('；') || '未見有雨';
     const hot = r > 0.02 || snap.wet > 0.1;
-    $('wx').innerHTML = `<span>天氣 <b style="font-weight:500;color:${hot ? '#7CC4FF' : 'var(--text)'}">${now}</b></span><span>路面濕度 <b style="font-weight:500;color:${hot ? '#7CC4FF' : 'var(--text)'}">${Math.round(snap.wet * 100)}%</b></span><span>預報 <b style="font-weight:500;color:${cm || rn ? 'var(--amber)' : 'var(--text)'}">${f}</b></span>`;
+    $('wx').html = `<span>天氣 <b style="font-weight:500;color:${hot ? '#7CC4FF' : 'var(--text)'}">${now}</b></span><span>路面濕度 <b style="font-weight:500;color:${hot ? '#7CC4FF' : 'var(--text)'}">${Math.round(snap.wet * 100)}%</b></span><span>預報 <b style="font-weight:500;color:${cm || rn ? 'var(--amber)' : 'var(--text)'}">${f}</b></span>`;
     line.style.stroke = snap.wet > 0.03 ? `rgb(${Math.round(58 - 20 * snap.wet)},${Math.round(66 + 30 * snap.wet)},${Math.round(80 + 75 * snap.wet)})` : '';
   }
   $('pause').textContent = paused ? '▶' : '❚❚';
@@ -422,7 +439,7 @@ function gapText(c, i) {
   return ['+' + Math.max(0, c.gap).toFixed(1), 'var(--text)'];
 }
 function drawTiming() {
-  $('rows').innerHTML = snap.cars.map((c, i) => {
+  $('rows').html = snap.cars.map((c, i) => {
     const [g, gc] = gapText(c, i);
     return `<div class="trow${c.player ? ' me' : ''}${c.dnf ? ' out' : ''}"><span class="p">${c.dnf ? '' : i + 1}</span><span class="tb" style="background:${TEAM[c.team]}"></span><span class="c">${c.code}</span><span class="g" style="color:${gc}">${g}</span>${tyreDot(c.compound)}<span class="a">${c.tyreAge}</span></div>`;
   }).join('');
@@ -440,7 +457,7 @@ function planText(c) {
   return `<b style="font-weight:600">${n === 0 ? '不停站' : n === 1 ? '一停' : n === 2 ? '兩停' : n + ' 停'}</b>　` + parts.join(' → ');
 }
 function drawSide() {
-  $('who').innerHTML = mine.map((code) => {
+  $('who').html = mine.map((code) => {
     const c = car(code);
     const st = c.dnf ? '退賽' : c.finished ? '完賽 · 第 ' + c.pos + ' 位' : '第 ' + c.pos + ' 位';
     return `<button data-code="${code}" class="${code === sel ? 'on' : ''}"><span class="n">${c.num}</span><span><b style="font-weight:600">${code} ${NAMES[code] || ''}</b><br><span class="mute" style="font-size:12px">${st}</span></span></button>`;
@@ -453,7 +470,7 @@ function drawSide() {
   $('sBest').textContent = lapFmt(c.best);
   $('sStops').textContent = c.stops;
   const w = Math.min(1.25, c.wear);
-  $('tyreLbl').innerHTML = `${TNAME[c.compound]} · 已跑 ${c.tyreAge} 圈`;
+  $('tyreLbl').html = `${TNAME[c.compound]} · 已跑 ${c.tyreAge} 圈`;
   $('tyreVal').textContent = c.wear >= 1 ? '已過極限，圈速急跌' : '約 ' + Math.floor(c.lapsToCliff) + ' 圈後急跌';
   $('tyreBar').style.width = Math.min(100, w * 100) + '%';
   $('tyreBar').style.background = c.wear >= 1 ? 'var(--red)' : c.wear > 0.8 ? 'var(--amber)' : TYRE[c.compound];
@@ -465,12 +482,14 @@ function drawSide() {
 
   drawOptions(c);
   drawSwap(c, live);
-  const row = (name, on, pros, cons) => `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
+  let rowAll = true;      // false: only the option in use is spelled out
+  const moreBtn = (k) => `<button class="more" data-more="${k}">${more[k] ? '收埋 ▴' : '比較全部選擇 ▾'}</button>`;
+  const row = (name, on, pros, cons) => !on && !rowAll ? '' : `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
   for (const b of $('stopMode').children) b.classList.toggle('on', (b.dataset.f === '1') === c.fastStop);
   const cr = c.crew, pcnt = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0);
   if (cr) {
     const coh = cr.cohesion === null ? '' : `、默契 ${Math.round(cr.cohesion * 100)}`;
-    $('stopNote').innerHTML = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次蝕 2 至 8 秒。</div>`
+    $('stopNote').html = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次蝕 2 至 8 秒。</div>`
       + row('穩陣', !c.fastStop, [`成功率 ${pcnt(1 - cr.safeErr)}%`], [`出錯機會 ${pcnt(cr.safeErr)}%`, '冇額外時間賺'])
       + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]);
   }
@@ -482,11 +501,11 @@ function drawSide() {
     const three = (p) => Math.round((1 - Math.pow(1 - p, 3)) * 100);
     const dnf3 = (1 - Math.pow(1 - (1 - pcx.lunge) * pcx.crash, 3)) * 100, lock3 = (1 - Math.pow(1 - (1 - pcx.lunge) * pcx.lock, 3)) * 100;
     const near = c.gapAhead !== null && c.gapAhead < 1.5;
-    $('lungeNote').innerHTML = `<div class="note">對前車 ${pcx.ahead}${near ? '' : `（而家差 ${c.gapAhead === null ? '–' : c.gapAhead.toFixed(1)} 秒，要追到貼住先出到手）`}。每圈最多出手一次；數字係工程師按兩架車圈速估計。</div>`
+    $('lungeNote').html = `<div class="note">對前車 ${pcx.ahead}${near ? '' : `（而家差 ${c.gapAhead === null ? '–' : c.gapAhead.toFixed(1)} 秒，要追到貼住先出到手）`}。每圈最多出手一次；數字係工程師按兩架車圈速估計。</div>`
       + row('平時', c.lunge === 0, [`每次出手成功率約 ${Math.round(pcx.base * 100)}%，三圈內過到約 ${three(pcx.base)}%`, '失敗冇後果，跟返喺後面'], ['成功率低，可能一直被阻住'])
       + row('強攻', c.lunge > 0, [`每次出手成功率約 ${Math.round(pcx.lunge * 100)}%，三圈內過到約 ${three(pcx.lunge)}%`],
         [`每次失敗：${Math.round(pcx.lock * 100)}% 鎖死衝闊（蝕 1.5 至 3.5 秒兼磨胎），${Math.round(pcx.crash * 100)}% 撞欄退賽`, `三圈計：鎖死約 ${lock3.toFixed(0)}%，退賽約 ${dnf3.toFixed(1)}%`]);
-  } else $('lungeNote').innerHTML = '<div class="note">前面冇車可以攻。</div>';
+  } else $('lungeNote').html = '<div class="note">前面冇車可以攻。</div>';
   $('auto').textContent = c.auto ? '開' : '關';
   $('auto').classList.toggle('on', c.auto);
   $('autoNote').textContent = c.auto ? '按計劃同安全車情況自動入站' : '只有你叫先會入站';
@@ -496,11 +515,13 @@ function drawSide() {
   for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === c.mode);
   const MD = world.modes, pc100 = (x) => Math.round(Math.abs(x - 1) * 100);
   const lowBat = c.energy <= 3 ? '電池用盡，而家冇效' : `電池低過 3% 就失效（而家 ${Math.round(c.energy)}%）`;
-  $('modeNote').innerHTML =
+  rowAll = more.mode;
+  $('modeNote').html =
     row('保胎', c.mode === 'conserve', [`輪胎耗損少 ${pc100(MD.conserve.wear)}%，套胎撐耐啲`, `電池每圈 +${MD.conserve.energy}%`], [`每圈慢約 ${MD.conserve.pace_s.toFixed(2)} 秒，易被後車追近`])
     + row('標準', c.mode === 'standard', ['車手自己判斷；前後冇車時自動收油保胎' + (c.ease > 0 ? `（而家每圈收 ${c.ease.toFixed(1)} 秒）` : ''), '唔額外耗胎耗電'], ['冇額外速度去追或者守'])
     + row('推進', c.mode === 'push', [`每圈快約 ${Math.abs(MD.push.pace_s).toFixed(2)} 秒`], [`輪胎耗損多 ${pc100(MD.push.wear)}%，早啲到極限`, `電池每圈 ${MD.push.energy}%；${lowBat}`])
-    + row('攻擊', c.mode === 'attack', [`每圈快約 ${Math.abs(MD.attack.pace_s).toFixed(2)} 秒，最快`], [`輪胎耗損多 ${pc100(MD.attack.wear)}%`, `電池每圈 ${MD.attack.energy}%，幾圈就用完；${lowBat}`]);
+    + row('攻擊', c.mode === 'attack', [`每圈快約 ${Math.abs(MD.attack.pace_s).toFixed(2)} 秒，最快`], [`輪胎耗損多 ${pc100(MD.attack.wear)}%`, `電池每圈 ${MD.attack.energy}%，幾圈就用完；${lowBat}`]) + moreBtn('mode');
+  rowAll = true;
 
   // which tyre to fit
   const wetNow = Math.max(0, Math.min(1, snap.wet + (Math.min(1, snap.rain * 1.15) - snap.wet) * 0.6));   // where the track is heading, as the engineer judges it
@@ -516,6 +537,7 @@ function drawSide() {
   const reach = (k) => `入站後仲有 ${left} 圈：${c.life[k] >= left ? '可以跑到完' : '跑唔到完，要再入一次站'}`;
   const wetCon = (k) => wetNow > 0.05 ? `路面濕度 ${Math.round(snap.wet * 100)}%${wetNow > snap.wet + 0.05 ? '，仲濕緊' : wetNow < snap.wet - 0.05 ? '，乾緊' : ''}：未來一兩圈光頭胎每圈蝕約 ${wl(k, wetNow).toFixed(1)} 秒，失誤同撞車機會約 ${wr(k, wetNow).toFixed(0)} 倍` : '';
   const vsSlick = (k) => { const d = wl('M', wetNow) - wl(k, wetNow); return `未來一兩圈每圈比光頭胎${d >= 0 ? '快' : '慢'}約 ${Math.abs(d).toFixed(1)} 秒`; };
+  rowAll = more.comp;
   let rows =
     row('軟胎', pickComp[sel] === 'S', [`新胎時每圈快過中胎 ${Math.abs(CP.S.offset_s).toFixed(2)} 秒`, '起步同出站頭幾圈最有抓地力'], [`喺呢部車只用到約 ${c.life.S} 圈，衰退最快（每圈 +${CP.S.deg_s_per_lap.toFixed(2)} 秒）`, reach('S'), wetCon('S')])
     + row('中胎', pickComp[sel] === 'M', [`速度同壽命平衡，約用到 ${c.life.M} 圈`, reach('M')], [`新胎慢過軟胎 ${Math.abs(CP.S.offset_s).toFixed(2)} 秒；比硬胎早約 ${c.life.H - c.life.M} 圈到極限`, wetCon('M')])
@@ -525,7 +547,11 @@ function drawSide() {
     + row('全雨', pickComp[sel] === 'W', ['大雨（濕度約 90% 以上）時最快、最穩陣', wetNow > 0.05 ? vsSlick('W') : ''], [`細雨或乾地好慢（乾地每圈慢約 ${wl('W', 0).toFixed(0)} 秒）`]);
   if (!snap.ruleOff && c.used.length < 2) rows += `<div class="note">規則：乾地比賽最少要用兩種光頭胎。你暫時只用過${c.used.map((k) => TNAME[k]).join('、')}。</div>`;
   if (snap.ruleOff) rows += `<div class="note">賽會已宣佈濕地比賽，唔使再用兩種光頭胎。</div>`;
-  $('compNote').innerHTML = rows;
+  rowAll = true;
+  $('compNote').html = rows + moreBtn('comp');
+  const tabText = { mode: ['跑法', MNAME[c.mode]], pit: ['入站', c.inPit ? '入站中' : c.pendingPit ? '已叫 · ' + TNAME[c.pendingPit] : c.fastStop ? '搏快' : '穩陣'], atk: ['進攻 · 隊令', c.lunge > 0 ? '強攻中' : '—'] };
+  for (const b of $('cmdTabs').children) { b.classList.toggle('on', b.dataset.t === cmdTab); b.html = `${tabText[b.dataset.t][0]}<small>${tabText[b.dataset.t][1]}</small>`; }
+  for (const d of $('cmd').querySelectorAll('.tabp')) d.classList.toggle('on', d.dataset.t === cmdTab);
   const box = $('box');
   box.disabled = !live || c.inPit || snap.chequered;
   box.classList.toggle('wait', !!c.pendingPit);
@@ -542,14 +568,16 @@ function drawOptions(c) {
   if (key !== projKey) { projKey = key; proj = PitwallEngineer.project(race, c.code); }
   if (!proj) {
     const wetTalk = snap.wet > 0.1 || PitwallEngine.WET[c.compound];
-    $('opts').innerHTML = `<div class="opt on"><span class="k">–</span><span>${wetTalk ? '<b style="font-weight:600">濕地期間冇策略預測</b><br><small>乾胎嘅計算喺濕地唔適用。換胎時機睇無線電嘅天氣建議同上面嘅預報。</small>' : planText(c)}</span><span></span></div>`;
+    $('opts').html = `<div class="opt on"><span class="k">–</span><span>${wetTalk ? '<b style="font-weight:600">濕地期間冇策略預測</b><br><small>乾胎嘅計算喺濕地唔適用。換胎時機睇無線電嘅天氣建議同上面嘅預報。</small>' : planText(c)}</span><span></span></div>`;
     return;
   }
-  $('opts').innerHTML = proj.options.map((o, i) => {
+  $('opts').html = proj.options.map((o, i) => {
     const d = o.delta;
-    const diff = i === 0 ? '' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
-    return `<button class="opt${i === 0 ? ' on' : ''}" data-i="${i}"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}</small></span><span class="e">預計 P${o.pos}<br><small>${diff}</small></span>`
-      + `<span class="pc" style="grid-column:2 / 4">${o.pros.map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${o.cons.map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></button>`;
+    const diff = i === 0 ? '而家用緊' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
+    const open = openOpt === i;
+    return `<div class="opt${i === 0 ? ' on' : ''}" data-i="${i}" role="button" tabindex="0"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}</small></span><span class="e">預計 P${o.pos}<br><small>${diff} ${open ? '▴' : '▾'}</small></span>`
+      + (open ? `<span class="pc" style="grid-column:2 / 4">${o.pros.map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${o.cons.map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}`
+        + (i === 0 ? '' : `<button class="doit" data-do="${i}">照呢個做</button>`) + `</span>` : '') + `</div>`;
   }).join('');
 }
 function drawSwap(c, live) {
@@ -601,7 +629,7 @@ function act(code, a) {
 }
 function drawInbox() {
   const items = mine.map((c) => inbox[c]).filter(Boolean);
-  $('inbox').innerHTML = items.length ? items.map((m) => {
+  $('inbox').html = items.length ? items.map((m) => {
     const c = car(m.code);
     return `<div class="rm${PAUSE_KINDS.has(m.kind) ? '' : ' soft'}"><div class="rh"><span class="n">${c.num}</span><b style="color:var(--text);font-weight:600">${m.code} ${NAMES[m.code] || ''}</b><span>${m.from === 'driver' ? '車手無線電' : '工程師'} · 第 ${m.lap + 1} 圈 · P${c.pos}</span></div>`
       + `<div class="rt">${m.from === 'driver' ? '「' + esc(m.text) + '」' : esc(m.text)}</div>`
@@ -636,7 +664,7 @@ function drawGaps() {
     s += `<polyline points="${pts(1)}" fill="none" stroke="#FF8A1F" stroke-width="2.5"/><polyline points="${pts(2)}" fill="none" stroke="#A855F7" stroke-width="2" stroke-dasharray="5 4"/>`;
     s += `<text x="${X0}" y="124" fill="#7C8796" font-size="11" font-family="Barlow Condensed,sans-serif">第 ${h[0][0]} 圈</text><text x="${X1}" y="124" text-anchor="end" fill="#7C8796" font-size="11" font-family="Barlow Condensed,sans-serif">第 ${h[h.length - 1][0]} 圈</text>`;
   } else s += `<text x="170" y="64" text-anchor="middle" fill="#7C8796" font-size="13" font-family="Noto Sans HK,sans-serif">跑完兩圈之後顯示</text>`;
-  svg.innerHTML = s;
+  svg.html = s;
   const c = car(sel);
   $('gA').textContent = c.gapAhead == null ? '–' : (c.aheadCode || '') + ' ' + c.gapAhead.toFixed(1);
   $('gB').textContent = c.gapBehind == null ? '–' : (c.behindCode || '') + ' ' + c.gapBehind.toFixed(1);
@@ -891,14 +919,16 @@ $('inbox').addEventListener('click', (e) => {
 });
 $('apBtn').addEventListener('click', () => { autoPause = !autoPause; $('apBtn').textContent = autoPause ? '開' : '關'; $('apBtn').classList.toggle('on', autoPause); });
 $('opts').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (!b || !proj || !started) return;
-  const o = proj.options[+b.dataset.i];
-  if (o.letter === 'A') { if (!race.byCode[sel].auto) race.setAuto(sel, true); }
-  else if (o.now) race.orderPit(sel, o.plan[0][1]);
-  else act(sel, ['plan', o.plan]);
+  const go = e.target.closest('[data-do]'), card = e.target.closest('.opt');
+  if (go && proj && started) {
+    const o = proj.options[+go.dataset.do];
+    if (o.now) race.orderPit(sel, o.plan[0][1]); else act(sel, ['plan', o.plan]);
+    openOpt = -1;
+  } else if (card && card.dataset.i !== undefined) openOpt = openOpt === +card.dataset.i ? -1 : +card.dataset.i;
   drawAll(true);
 });
+$('cmdTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { cmdTab = b.dataset.t; drawAll(true); } });
+$('cmd').addEventListener('click', (e) => { const b = e.target.closest('[data-more]'); if (b) { more[b.dataset.more] = !more[b.dataset.more]; drawAll(true); } });
 $('stopMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { race.setFastStop(sel, b.dataset.f === '1'); drawAll(true); } });
 $('lunge').addEventListener('click', () => { if (started) { act(sel, ['lunge', car(sel).lunge > 0 ? 0 : 3]); drawAll(true); } });
 $('swap').addEventListener('click', () => {
@@ -906,7 +936,7 @@ $('swap').addEventListener('click', () => {
   if (mate && started) act(sel, ['letby', mate.d.code]);
   drawAll(true);
 });
-$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code; drawAll(true); } });
+$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code; openOpt = -1; drawAll(true); } });
 $('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && started) { act(sel, ['mode', b.dataset.m]); drawAll(true); } });
 $('comps').addEventListener('click', (e) => {
   const b = e.target.closest('button');
