@@ -30,7 +30,7 @@ python web/check_parity.py # 檢查瀏覽器版引擎同 Python 版、真實比�
 ```
 
 - `web/engine.js`：`sim/` 引擎嘅 JavaScript 版本（逐行對譯），另加維修牆即時指令：本圈入站、改跑法、交唔交畀工程師叫入站。
-- `web/pitwall.html`：Pit Wall 畫面（賽道、時序表、車手狀態、策略、指令、差距走勢、事件）。
+- `web/pitwall.html`：Pit Wall 畫面（賽道、時序表、車手狀態、策略、指令、差距走勢），另有三把聲嘅旁述同精華「電視」重演（示意動畫）。
 - Python 版仍然係校準嘅基準。改引擎時兩邊都要改，然後行 `check_parity.py`。
 
 ## 已經做咗乜
