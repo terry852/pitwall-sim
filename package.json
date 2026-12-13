@@ -1,0 +1,13 @@
+{
+  "name": "pitwall-sim-web",
+  "private": true,
+  "description": "Build tools for the browser race engine (web/src)",
+  "scripts": {
+    "check": "tsc -p .",
+    "build": "python3 web/build.py"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

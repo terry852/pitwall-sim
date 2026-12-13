@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 .fastf1-cache/
 web/dist/
+node_modules/
