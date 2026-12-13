@@ -41,13 +41,17 @@ class _Race:
         return self._order
 
 
-def js_races(n, first_seed, dt, play=False, rain=None):
+def js_races(n, first_seed, dt, play=False, rain=None, season=False, model=None):
     world = world_json(play=play)
     if rain is not None:
         world["model"]["weather"]["rain_chance"] = rain
+        for t in world.get("tracks", []):
+            t["rain_chance"] = rain
+    if model:
+        world.setdefault("season_model", {}).update(model)
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         json.dump(world, f)
-    out = subprocess.run(["node", str(ROOT / "web" / "run_node.js"), f.name, str(n), str(first_seed), str(dt)],
+    out = subprocess.run(["node", str(ROOT / "web" / "run_node.js"), f.name, str(n), str(first_seed), str(dt)] + (["season"] if season else []),
                          capture_output=True, text=True, check=True).stdout
     by = {}
     for line in out.splitlines():

@@ -29,7 +29,7 @@
     for (let i = race.lapLog.length - 1; i >= 0; i--) {
       const r = race.lapLog[i], code = r[0];
       if (!need[code] || r[7] || r[8] || r[10] || r[2] < 2 || !T.cost[r[4]]) continue;
-      const fuel = Math.max(0, tr.fuel_start_kg - tr.fuel_burn_kg_per_lap * (r[2] - 1)) * tr.fuel_effect_s_per_kg;
+      const fuel = Math.max(0, tr.fuel_start_kg - tr.fuel_burn_kg_per_lap * (r[2] - 1)) * tr.fuel_effect_s_per_kg * (race.S || 1);
       (sums[code] = sums[code] || []).push(r[3] - inc(T, r[4], r[5]) - fuel);
       need[code]--;
     }
@@ -206,7 +206,7 @@
       }
       return nowCost;
     };
-    const msg = (from, kind, text, rec, choices) => { mark(kind); return { code, from, kind, text, rec, choices, lap }; };
+    const msg = (from, kind, text, rec, choices) => { mark(kind); mem.lastAt = lap; return { code, from, kind, text, rec, choices, lap }; };
     const md = (k) => modes[k];
     const pct = (x) => Math.round(Math.abs(x - 1) * 100);
     // every choice says what it gains and what it risks
@@ -237,10 +237,17 @@
     };
     const keep = (label, pro, con) => ch(label || "照計劃", ["none"], pro || "唔使冒險，按原定計劃行", con || "冇明顯壞處");
     const pitChoice = (k) => pitCh(k);
+    // the driver's sixth sense: how far to trust what only he can feel
+    const S = c.d.sense === undefined ? 70 : c.d.sense, s01 = S / 100;
+    const senseNote = `${code} 第六感 ${S}（${S >= 80 ? "高，呢類感覺好少錯" : S >= 65 ? "中等，間中會錯" : "偏低，唔少時候會錯"}）。`;
 
     // remember who is around us, to notice when one of them stops
     const prev = mem.around || {};
     if (event !== "wx") mem.around = { a: c.aheadCode, aStops: ahead ? ahead.stops : 0, ga: gA, b: c.behindCode, bStops: behind ? behind.stops : 0, gb: gB };
+
+    // gaps lap by lap, for the routine reports
+    mem.hist = mem.hist || [];
+    if (!event && (!mem.hist.length || mem.hist[mem.hist.length - 1].lap !== lap)) { mem.hist.push({ lap, a: c.aheadCode, ga: gA, b: c.behindCode, gb: gB }); if (mem.hist.length > 6) mem.hist.shift(); }
 
     // --- safety car ---------------------------------------------------
     if (event === "sc") {
@@ -253,6 +260,15 @@
       return msg("driver", "sc", "安全車！入唔入站？",
         `建議留喺賽道。套胎先跑咗 ${c.tyreAge} 圈，入站會失位，唔抵。`,
         [ch("留喺賽道", ["stay"], `保住位置；套胎先 ${c.tyreAge} 圈，仲好新`, "如果好多對手入站，佢哋重開後有新胎優勢"), pitChoice(pitK)]);
+    }
+    // --- after the start: where we are and what the plan is -----------------
+    if (!event && lap >= 1 && lap <= 3 && !mem.startDone && race.scLapsLeft <= 0) {
+      mem.startDone = true;
+      const pos = race.runningOrder().indexOf(c) + 1, d = c.grid - pos;
+      const m0 = msg("eng", "start", `起步後 P${pos}（${d > 0 ? `升咗 ${d} 位` : d < 0 ? `跌咗 ${-d} 位` : "守住起步位置"}）。${TN[c.compound]}起步，計劃：${future.length ? describe(future, c) : "唔入站"}。`,
+        "頭幾圈車陣好密，留意前後車嘅差距。", [keep("知道", "按計劃行", "冇")]);
+      m0.keep = 1;
+      return m0;
     }
     if (race.scLapsLeft > 0 || (lap < 2 && event !== "wx")) return null;
 
@@ -383,19 +399,49 @@
     // 2. the driver's feel for this set of tyres, before it shows in the lap times
     if (c.tyreAge === 5 && nextStop && left > 8 && mem.feelStint !== c.stops) {
       mem.feelStint = c.stops;
-      const noise = Math.exp(0.04 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()));
+      const noise = Math.exp((0.015 + 0.28 * (1 - s01)) * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()));
       const est = c.setLife * noise, life = T.life[c.compound];
       if (est > 1.08 || est < 0.92) {
         const n = Math.max(2, Math.round(Math.abs(est - 1) * life));
         const good = est > 1;
         const lapTo = good ? Math.min(N - 2, nextStop[0] + n) : Math.max(next, nextStop[0] - n);
         const mm = msg("driver", "feel", good ? "呢套胎感覺好好，應該撐得耐過預期。" : "呢套胎唔對路，抓地跌得快過平時。",
-          "數據要多幾圈先睇得出，而家我計唔到。車手嘅感覺通常準，但唔係次次。",
+          "數據要多幾圈先睇得出，而家我計唔到。" + senseNote,
           [ch(good ? `延遲 ${n} 圈入站` : `提早 ${n} 圈入站`, ["plan", [[lapTo, nextStop[1]]].concat(future.slice(1))],
             good ? "如果車手啱，可以用盡呢套好胎，下一段輪胎短啲、新啲" : "如果車手啱，可以避開輪胎急跌嗰幾圈",
             good ? "如果車手錯，尾嗰幾圈會跑過極限，圈速急跌" : "如果車手錯，就白白提早入站，下一段輪胎要跑耐啲"),
             keep("照計劃", "按數據行，唔靠感覺", good ? "如果車手啱，就浪費咗一套好胎嘅壽命" : "如果車手啱，入站前幾圈會好慢，易失位")]);
+        mm.truth = good ? c.setLife > 1.03 : c.setLife < 0.97;     // for the checks only, never shown
         mm.noRec = true;
+        return mm;
+      }
+    }
+
+    // 3. what the driver sees of the car in front: its tyres are finished (the pit wall only knows their age)
+    if (ahead && ahead !== mate && gA !== null && gA < 2.5 && running(ahead) && !race.isWetTyre(ahead.compound) && left > 4 && c.mode !== "attack" && !cool("sense", 8)) {
+      const ac = race.w.compounds[ahead.compound];
+      const aLeft = (ac.cliff_lap - ahead.tyreWear) / (ahead.tyres.wearPerLap * modes[ahead.mode].wear);
+      const real = aLeft <= 5;
+      if (Math.random() < (real ? 0.25 + 0.6 * s01 : 0.014 * (1 - s01))) {
+        const mm = msg("driver", "sense", `前面 ${ahead.d.code} 啲胎唔掂，出彎成日滑。我想而家攻。`,
+          `對手輪胎嘅真實狀況我睇唔到，只知佢套${TN[ahead.compound]}跑咗 ${ahead.tyreAge} 圈；跟喺後面嘅車手先見到。` + senseNote,
+          [modeCh("attack", 3, "攻擊三圈"),
+            keep("保持", "唔使額外耗胎耗電", `如果車手啱，${ahead.d.code} 會愈嚟愈慢，唔攻就白白塞喺後面`)]);
+        mm.truth = real;
+        mm.noRec = true;
+        return mm;
+      }
+    }
+    // 4. the first drops of rain on his visor, before the radar shows anything
+    if (race.wx && race.rain < 0.03 && race.wet < 0.1 && left > 3 && !cool("drops", 6)) {
+      const real = race.wx.rainAt(race.time + 90 * race.S) > 0.1;
+      if (Math.random() < (real ? 0.3 + 0.6 * s01 : 0.0011 * (1 - s01))) {
+        const mm = msg("driver", "drops", "有雨點打落頭盔，後段彎位開始滑。",
+          "雷達暫時未見到有雨。如果車手啱，一兩圈內就會落。" + senseNote,
+          [keep("知道", "早一步諗定換唔換雨胎；啱啱想入站換光頭胎嘅話可以等一等", "車手可能睇錯，唔使急住改計劃")]);
+        mm.truth = real;
+        mm.noRec = true;
+        mm.keep = 1;
         return mm;
       }
     }
@@ -449,6 +495,55 @@
     if ((gA === null || gA > 7) && (gB === null || gB > 9) && c.mode === "standard" && left > 8 && lap > 5 && !cool("clear", 14)) {
       return msg("eng", "clear", "前後都冇車。", "可以保胎延長呢套胎，或者推進拉開差距預備入站。",
         [keep("照舊", "車手自己會收油保胎", "冇特別著數"), modeCh("conserve"), modeCh("push")]);
+    }
+
+    // --- the driver just talking: nothing to decide ---------------------------
+    if (lap >= 4 && left > 3 && !cool("chat", 7) && Math.random() < 0.22) {
+      const pool = [];
+      if (ahead && gA !== null && gA < 1.2) pool.push(`跟住 ${ahead.d.code} 好難，啲亂流搞到前輪冇晒抓地。`, `${ahead.d.code} 直路好快，我埋唔到去。`, `${ahead.d.code} 煞車煞得好早，差啲撞上去。`);
+      if (behind && gB !== null && gB < 1.0) pool.push(`${behind.d.code} 痴到好實，倒後鏡入面全部都係佢。`, `後面 ${behind.d.code} 成日探頭，好煩。`);
+      if ((gA === null || gA > 5) && (gB === null || gB > 5)) pool.push("前後都冇車，有啲悶。有冇嘢報告？", "架車今日幾順，平衡好好。", "而家咩名次？唔好淨係話我知差距。");
+      if (c.tyreAge > 15) pool.push("啲胎開始攰，不過仲頂得住。", "後輪開始有啲滑，我會小心啲出彎。");
+      if (c.energy < 25) pool.push("電池成日唔夠用，直路好蝕底。");
+      pool.push("飲水系統又冇水出。", "今日車廂好熱。", "頭盔擋風片黐咗好多蚊蟲。", "頭先有架慢車阻咗我半個彎。", "唔使成日同我講嘢，我知自己做緊乜。");
+      const mm = msg("driver", "chat", pool[Math.floor(Math.random() * pool.length)], null, [keep("收到", "呢句只係車手講吓，唔使決定", "冇")]);
+      mm.chat = true;
+      return mm;
+    }
+
+    // --- routine report: nothing urgent, but the pit wall keeps talking ------
+    if (lap >= 3 && left > 3 && (mem.lastAt === undefined || lap - mem.lastAt >= 4)) {
+      const h = mem.hist.find((x) => x.lap === lap - 3);
+      const trend = (now, was, same) => (same && now !== null && was !== null && was !== undefined) ? (was - now) / 3 : null;
+      const parts = [];
+      let catching = false, caught = false;
+      if (ahead && gA !== null) {
+        const r = trend(gA, h && h.ga, h && h.a === c.aheadCode);
+        let t = `前車 ${ahead.d.code} ${gA.toFixed(1)} 秒`;
+        if (r !== null) {
+          if (r > 0.05) { const n = Math.ceil(gA / r); t += `，近三圈每圈追近 ${r.toFixed(2)} 秒` + (n <= left ? `，照咁約 ${n} 圈後追到` : "，照咁到完場都追唔到"); catching = n <= left; }
+          else if (r < -0.05) t += `，近三圈每圈拉遠 ${(-r).toFixed(2)} 秒`;
+          else t += "，差距冇變";
+        }
+        parts.push(t);
+      } else parts.push("前面冇車");
+      if (behind && gB !== null) {
+        const r = trend(gB, h && h.gb, h && h.b === c.behindCode);
+        let t = `後車 ${behind.d.code} ${gB.toFixed(1)} 秒`;
+        if (r !== null) {
+          if (r > 0.05) { const n = Math.ceil(gB / r); t += `，每圈追近 ${r.toFixed(2)} 秒` + (n <= left ? `，約 ${n} 圈後到你車尾` : ""); caught = n <= left; }
+          else if (r < -0.05) t += `，每圈拉開 ${(-r).toFixed(2)} 秒`;
+          else t += "，差距冇變";
+        }
+        parts.push(t);
+      }
+      const tyre = `${TN[c.compound]}已跑 ${c.tyreAge} 圈` + (toCliff > 0 ? `，預計仲有約 ${Math.floor(toCliff)} 圈先急跌` : "，已經過咗極限") + (nextStop ? `；計劃${describe([nextStop], c)}` : "；計劃跑到完");
+      const opts = [keep("照舊", "唔改跑法，按計劃行", catching || caught ? "差距會照而家嘅趨勢變" : "冇明顯壞處")];
+      if (c.mode !== "push" && c.mode !== "attack") opts.push(modeCh("push", 3, caught ? "推進三圈守位" : "推進三圈"));
+      if (c.mode !== "conserve") opts.push(modeCh("conserve"));
+      const m2 = msg("eng", "status", parts.join("；") + "。" + tyre + "。", "例行報告，唔使即刻決定。", opts);
+      m2.keep = 2;
+      return m2;
     }
     return null;
   }

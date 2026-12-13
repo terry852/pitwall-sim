@@ -154,7 +154,7 @@
     const compounds = {};
     for (const k in raw.compounds) compounds[k] = Object.assign({ code: k }, raw.compounds[k]);
     const drivers = raw.drivers.map((d) => Object.assign({}, d, { team: teams[d.team], player: !!d.player }));
-    return { track: raw.track, compounds, teams, drivers, model: raw.model, modes: raw.modes };
+    return { track: raw.track, tracks: raw.tracks || [raw.track], compounds, teams, drivers, model: raw.model, modes: raw.modes };
   }
 
   // ---- sim/strategy.py -------------------------------------------------
@@ -163,7 +163,9 @@
   }
 
   class Tyres {
-    constructor(track, compounds, wearPerLap, m) {
+    /* scale: seconds on this track per second on the reference lap (longer lap, bigger gaps) */
+    constructor(track, compounds, wearPerLap, m, scale) {
+      scale = scale || 1;
       this.N = track.laps;
       this.pit = track.pit_loss_s;
       this.m = m;
@@ -180,7 +182,7 @@
         const table = [0.0];
         let total = 0.0;
         for (let age = 0; age < 2 * this.N + 2; age++) {
-          total += tyreTime(c, age, age * wearPerLap, m);
+          total += tyreTime(c, age, age * wearPerLap, m) * scale;
           table.push(total);
         }
         this.cost[k] = table;
@@ -331,9 +333,15 @@
   }
 
   class Race {
-    constructor(world, seed, dt) {
+    /* track: one of world.tracks; leave out for the reference track the simulator was calibrated on */
+    constructor(world, seed, dt, track) {
       this.w = world;
-      this.t = world.track;
+      this.t = track || world.track;
+      // The model's numbers are per lap of the reference track. S turns its
+      // seconds into seconds on this track; D turns its per-lap rates (tyre
+      // wear, mistakes, battery) into rates for a lap of this length.
+      this.S = world.model.ref_lap_s ? this.t.base_lap_s / world.model.ref_lap_s : 1;
+      this.D = world.model.ref_length_m ? this.t.length_m / world.model.ref_length_m : 1;
       this.m = world.model;
       this.modes = world.modes;
       if (seed === undefined || seed === null) seed = (Math.random() * 2 ** 32) >>> 0;
@@ -355,7 +363,10 @@
       // weather has its own random stream, so a dry race is the same race with or without it
       this.wxRng = new RNG((Math.imul(seed, 2654435761) ^ 0x5bd1e995) >>> 0);
       if (this.m.weather) Object.assign(WX, this.m.weather.curves || {});
-      this.wx = this.m.weather ? new Weather(this.wxRng, this.t.laps * this.t.base_lap_s * 1.06, this.m.weather) : null;
+      // each circuit has its own chance of rain; rain_factor is the start screen's "more rain" switch
+      const wxOpt = this.m.weather ? Object.assign({}, this.m.weather, {
+        rain_chance: Math.min(0.9, (this.t.rain_chance === undefined ? this.m.weather.rain_chance : this.t.rain_chance) * (this.m.weather.rain_factor || 1)) }) : null;
+      this.wx = wxOpt ? new Weather(this.wxRng, this.t.laps * this.t.base_lap_s * 1.06, wxOpt) : null;
       this.rain = this.wx ? this.wx.rainAt(0) : 0;
       this.wet = Math.min(1, this.rain * 1.15);
       this.ruleOff = false;
@@ -365,7 +376,7 @@
 
     // ---- setup -----------------------------------------------------
     _expectedPace(d) {
-      return this.t.base_lap_s + carDelta(d.team, this.t) + paceDelta(d, this.m);
+      return this.t.base_lap_s + this.S * (carDelta(d.team, this.t) + paceDelta(d, this.m));
     }
 
     _grid() {
@@ -375,7 +386,7 @@
       const quali = [];
       for (const d of this.w.drivers) {
         const form = teamForm[d.team.name] + rng.gauss(0, m.driver_race_sigma_s);
-        const q = this._expectedPace(d) + form + rng.gauss(0, lapSigma(d, m) * m.quali_sigma_factor);
+        const q = this._expectedPace(d) + this.S * (form + rng.gauss(0, lapSigma(d, m) * m.quali_sigma_factor));
         quali.push([q, d, form]);
       }
       quali.sort((a, b) => a[0] - b[0]);
@@ -386,8 +397,8 @@
         c.grid = pos + 1;
         c.form = form;
         c.launch = rng.gauss(0, 1);
-        const wear = wearFactor(d, m) * this.tyreSeverity;
-        c.tyres = new Tyres(this.t, this.w.compounds, wear, m);
+        const wear = wearFactor(d, m) * this.tyreSeverity * this.D;
+        c.tyres = new Tyres(this.t, this.w.compounds, wear, m, this.S);
         c.plan = c.tyres.plan(rng);
         if (this.wet > 0.2) c.plan = [wetLoss("I", this.wet) <= wetLoss("W", this.wet) ? "I" : "W"];
         // strategists do not all read the sky alike: some jump early, some wait
@@ -427,20 +438,21 @@
       }
       const mode = this.modes[c.mode];
       const paceBonus = (c.energy > 3 || mode.pace_s > 0) ? mode.pace_s : 0.1;
-      const clean = this.t.base_lap_s + carDelta(c.d.team, this.t) + paceDelta(c.d, m) + c.form
+      const S = this.S, D = this.D;
+      const clean = this.t.base_lap_s + S * (carDelta(c.d.team, this.t) + paceDelta(c.d, m) + c.form
         + tyreTime(this._compound(c), c.tyreAge, c.tyreWear, m)
         + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease
-        + (this.wx ? wetLoss(c.compound, this.wet) : 0);
+        + (this.wx ? wetLoss(c.compound, this.wet) : 0));
       c.cleanTarget = clean;
       const risk = this.wx ? wetRisk(c.compound, this.wet) : 1;
-      let lt = clean + this.rng.gauss(0, lapSigma(c.d, m) * (1 + this.wet));
-      if (this.rng.random() < errorProb(c.d, m) * risk) {
-        const loss = this.rng.uniform(m.error_loss_min_s, m.error_loss_max_s);
+      let lt = clean + S * this.rng.gauss(0, lapSigma(c.d, m) * (1 + this.wet));
+      if (this.rng.random() < errorProb(c.d, m) * risk * D) {
+        const loss = S * this.rng.uniform(m.error_loss_min_s, m.error_loss_max_s);
         lt += loss;
         this.log(c.lap + 1, `${c.d.code} mistake, loses ${loss.toFixed(1)}s`);
       }
-      if (m.disruption_prob && this.rng.random() < m.disruption_prob) {
-        lt += m.disruption_min_s + this.rng.expovariate(1.0 / m.disruption_mean_s);
+      if (m.disruption_prob && this.rng.random() < m.disruption_prob * D) {
+        lt += S * (m.disruption_min_s + this.rng.expovariate(1.0 / m.disruption_mean_s));
       }
       if (c.lap === 0) lt += m.standing_start_s;
       return lt;
@@ -614,7 +626,7 @@
       if (c.lap === 0 && m.start_margin_sigma !== null && m.start_margin_sigma !== undefined) {
         success = c.launch < ahead.launch - m.start_margin_sigma;
       } else {
-        const adv = ahead.cleanTarget - c.cleanTarget;
+        const adv = (ahead.cleanTarget - c.cleanTarget) / this.S;
         const threshold = m.overtake_threshold_base_s + this.t.overtake_difficulty * m.overtake_threshold_per_difficulty_s;
         const p = m.overtake_base + Math.max(0.0, adv - threshold) * m.overtake_per_s
           + m.overtake_drs_bonus * this.t.drs_zones
@@ -666,13 +678,13 @@
       c.aheadCode = ahead ? ahead.d.code : null; c.behindCode = behind ? behind.d.code : null;
       const inDirty = gapAhead !== null && gapAhead < m.dirty_air_gap_s;
       const mode = this.modes[c.mode];
-      let wear = wearFactor(c.d, m) * this.tyreSeverity * mode.wear * (inDirty ? m.dirty_air_wear : 1.0);
+      let wear = wearFactor(c.d, m) * this.tyreSeverity * this.D * mode.wear * (inDirty ? m.dirty_air_wear : 1.0);
       if (c.ease > 0) wear *= 1 - m.manage_wear_saving * c.ease / m.manage_max_s;
       if (WET[c.compound]) wear *= 1 + this.m.weather.rain_tyre_dry_wear * (1 - this.wet);       // rain tyres tear themselves up on a drying track
       c.tyreAge += 1;
       c.tyreWear += wear;
       c.fuel = Math.max(0.0, c.fuel - this.t.fuel_burn_kg_per_lap);
-      c.energy = Math.max(0.0, Math.min(100.0, c.energy + mode.energy));
+      c.energy = Math.max(0.0, Math.min(100.0, c.energy + mode.energy * this.D));
 
       if (c.letBy && c.lap >= c.letBy.until) c.letBy = null;
       if (c.lap > this.leaderLaps) {
@@ -689,7 +701,7 @@
       if (c.pendingPit) this._pit(c);
       c.ease = this._ease(c, gapAhead, gapBehind);
       let lt = this._lapTarget(c);
-      if (inDirty && this.scLapsLeft === 0) lt += m.dirty_air_loss_s * (1 - this.gapS(c, ahead));
+      if (inDirty && this.scLapsLeft === 0) lt += this.S * m.dirty_air_loss_s * (1 - this.gapS(c, ahead));
       c.lapTarget = lt;
       if (this.scLapsLeft > 0) c.scSeen = true;
     }
@@ -711,7 +723,7 @@
     _planRetirement(c) {
       const t = this.t;
       c.retireAt = null; c.retireKind = "";
-      let crashP = errorProb(c.d, this.m) * t.crash_share_of_errors * (this.wx ? wetRisk(c.compound, this.wet) : 1);
+      let crashP = errorProb(c.d, this.m) * this.D * t.crash_share_of_errors * (this.wx ? wetRisk(c.compound, this.wet) : 1);
       if (c.lap === 0) crashP *= t.first_lap_crash_factor;
       if (this.scLapsLeft === 0 && this.rng.random() < crashP) c.retireKind = "crash";
       else if (this.rng.random() < 1 - Math.pow(c.d.team.reliability, 1 / t.laps)) c.retireKind = "mechanical";
@@ -856,8 +868,9 @@
       const c = this.byCode[code];
       if (!c || c.dnf || c.finished || !this.modes[mode] || mode === c.mode) return false;
       if (this.scLapsLeft === 0 && c.pitLeft <= 0) {
-        c.lapTarget += this.modes[mode].pace_s - this.modes[c.mode].pace_s - (mode === "standard" ? 0 : c.ease);
-        c.cleanTarget += this.modes[mode].pace_s - this.modes[c.mode].pace_s - (mode === "standard" ? 0 : c.ease);
+        const change = this.S * (this.modes[mode].pace_s - this.modes[c.mode].pace_s - (mode === "standard" ? 0 : c.ease));
+        c.lapTarget += change;
+        c.cleanTarget += change;
       }
       if (mode !== "standard") c.ease = 0.0;
       c.mode = mode;
@@ -908,7 +921,7 @@
       if (!c || c.dnf || c.finished) return null;
       const order = this.runningOrder(), ahead = this._carAhead(order, order.indexOf(c));
       if (!ahead) return null;
-      const adv = ahead.cleanTarget - c.cleanTarget;
+      const adv = (ahead.cleanTarget - c.cleanTarget) / this.S;
       const threshold = m.overtake_threshold_base_s + this.t.overtake_difficulty * m.overtake_threshold_per_difficulty_s;
       const p = m.overtake_base + Math.max(0.0, adv - threshold) * m.overtake_per_s + m.overtake_drs_bonus * this.t.drs_zones
         + (c.d.racecraft - ahead.d.racecraft) / 100 * m.overtake_racecraft;
@@ -1033,5 +1046,5 @@
     }
   }
 
-  return { Race, Tyres, RNG, makeWorld, tyreTime, wetLoss, wetRisk, WET };
+  return { Race, Tyres, RNG, makeWorld, tyreTime, wetLoss, wetRisk, WET, carDelta };
 });

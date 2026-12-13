@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pit Wall · 示範大獎賽</title>
+<title>Pit Wall · 賽季</title>
 <meta name="claude:search" content="賽車經理遊戲嘅比賽畫面原型。玩家以 Aurora 車隊領隊身份，喺 2D 賽道睇住 22 架虛構賽車比賽，可以暫停、加速，並即時叫兩位車手入站換胎或者改跑法。深色維修區控制台風格，有時序表、賽道圖、差距走勢同事件紀錄。Pit wall race manager prototype, motorsport strategy sim.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap" rel="stylesheet">
@@ -37,7 +37,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 </style>
 <header class="panel">
   <div style="display:flex;flex-direction:column;line-height:1.25">
-    <span class="ttl" style="font-size:14px">示範大獎賽 · 正賽</span>
+    <span class="ttl" style="font-size:14px" id="hTitle">正賽</span>
     <span class="mute" style="font-size:12px">Aurora Racing 維修區</span>
   </div>
   <div style="display:flex;align-items:baseline;gap:6px"><span id="lapNow" class="num">1</span><span class="num mute" style="font-size:18px">/ <span id="lapAll">57</span> 圈</span></div>
@@ -92,7 +92,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   </div>
   <div id="trackWrap">
   <svg id="track" viewBox="0 0 760 470" role="img" aria-label="賽道地圖，顯示各車位置">
-    <path d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#1E242E" stroke-width="30" stroke-linejoin="round"/>
+    <path id="lineBg" d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#1E242E" stroke-width="30" stroke-linejoin="round"/>
     <path id="line" d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#3A4250" stroke-width="18" stroke-linejoin="round"/>
     <path d="M150 90 C160 104 165 116 180 116 H410 C450 116 470 104 500 90" fill="none" stroke="#56606F" stroke-width="2" stroke-dasharray="3 5"/>
     <line x1="150" y1="72" x2="150" y2="108" stroke="#E8ECF2" stroke-width="3"/>
@@ -210,7 +210,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   <div class="panel card">
     <span class="ttl">策略</span>
     <div id="opts"></div>
-    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳一個方案睇好處壞處，再決定照唔照做。</div>
+    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳任何一個方案，全部方案嘅好處壞處會一齊打開或者收埋，方便比較。</div>
     <div class="sw"><span>由工程師叫入站<br><span class="mute" style="font-size:12px" id="autoNote"></span></span><button id="auto"></button></div>
     <div id="rule" class="note warn off">未用過第二種輪胎。規則要求正賽最少用兩種。</div>
   </div>
@@ -311,34 +311,49 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 #dlg h1{margin:0;font-size:20px}
 #dlg p{margin:0;line-height:1.6;color:var(--mute)}
 #dlg ul{margin:0;padding-left:18px;line-height:1.7;color:var(--mute)}
-#go{height:48px;border:0;border-radius:8px;background:var(--acc);color:var(--accText);font-weight:600;font-size:16px}
+#go{position:sticky;bottom:0;flex:none;box-shadow:0 -10px 12px 4px var(--panel);height:48px;border:0;border-radius:8px;background:var(--acc);color:var(--accText);font-weight:600;font-size:16px}
 #res{display:flex;flex-direction:column}
 #rainPick[hidden]{display:none}
+#howto{font-size:13px;color:var(--mute)}
+#howto summary{cursor:pointer;color:var(--acc);padding:4px 0}
+#howto ul{margin:6px 0 0;padding-left:18px;line-height:1.7}
+.tk{display:grid;grid-template-columns:76px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:12px;color:var(--mute)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kv div{background:var(--soft);border-radius:8px;padding:7px 9px}
+.kv small{display:block;font-size:11px;color:var(--dim)}
+.kv b{font-weight:500}
+.st{display:grid;grid-template-columns:22px 4px minmax(0,1fr) 44px;gap:8px;align-items:center;height:24px;font-size:13px}
+.st.me{color:#FFB066;font-weight:600}
+.st .p{font:600 14px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.st .n{text-align:right;font:600 15px 'Barlow Condensed',sans-serif}
+.st .tb{width:4px;height:14px;border-radius:2px}
+.sth{font-weight:600;font-size:13px;margin:10px 0 4px}
+#dBody{display:flex;flex-direction:column;gap:10px}
+#dBody p{margin:0}
 #res .trow{grid-template-columns:22px 4px 44px minmax(0,1fr) 40px}
 </style>
 <div id="veil"><div id="dlg" class="panel">
-  <h1 id="dTitle">示範大獎賽 · 正賽</h1>
-  <div id="dBody">
-    <p>你係 Aurora Racing 嘅領隊，負責 <b style="color:var(--text)">27 號 CHE</b> 同 <b style="color:var(--text)">8 號 FEL</b>。</p>
-    <ul>
-      <li>右上角可以暫停同轉速度。</li>
-      <li>揀車手，喺指令區三個分頁落指令：<b style="color:var(--text)">跑法</b>、<b style="color:var(--text)">入站</b>、<b style="color:var(--text)">進攻 · 隊令</b>。</li>
-      <li><b style="color:var(--text)">無線電</b>一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
-      <li><b style="color:var(--text)">策略</b>一格列出幾個方案同預計名次，撳一下就照做。</li>
-      <li><b style="color:var(--text)">天氣</b>：頂部有即時天氣、路面濕度同預報。預報有機率同時間誤差，唔係次次準。落雨要換半雨胎或者全雨胎。</li>
-      <li>有啲嘢工程師計唔到，要你自己判斷：車手對輪胎嘅感覺、截聽到嘅對手情報、強攻同搏快換胎呢類風險指令。</li>
-      <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
-      <li>安全車出動時入站，蝕嘅時間少啲，但會失位。</li>
-      <li>有精華（超車、入站、意外）時，賽道中間會出電視畫面重演。</li>
-    </ul>
-    <p id="gridLine" style="margin-top:10px"></p>
-  </div>
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h1 id="dTitle"></h1><span id="dRound" class="mute" style="font-size:12px;white-space:nowrap"></span></div>
+  <div id="dBody"></div>
   <div id="res" hidden></div>
   <div id="rainPick" style="display:flex;align-items:center;gap:10px">
     <span class="mute" style="font-size:12px;white-space:nowrap">落雨機會</span>
-    <div id="rainMode" class="seg" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr))"><button data-r="real" class="on">真實（約 13%）</button><button data-r="demo">多雨試玩（40%）</button></div>
+    <div id="rainMode" class="seg" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr))"><button data-r="real" class="on">真實</button><button data-r="demo">多雨試玩（三倍）</button></div>
   </div>
   <button id="go">開始比賽</button>
+  <details id="howto"><summary>點玩</summary>
+    <ul>
+      <li>你係 Aurora Racing 嘅領隊，負責 27 號 CHE 同 8 號 FEL，目標係喺一季六站攞最多分。</li>
+      <li>右上角可以暫停同轉速度。</li>
+      <li>揀車手，喺指令區三個分頁落指令：跑法、入站、進攻 · 隊令。</li>
+      <li>無線電一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
+      <li>策略一格列出幾個方案同預計名次，撳一下，全部方案嘅好處壞處一齊打開，再決定照唔照做。</li>
+      <li>頂部同賽道下面有即時天氣同預報。預報有誤差。落雨要換半雨胎或者全雨胎。</li>
+      <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
+      <li>進度每站完結後自動儲存喺呢部裝置嘅瀏覽器；比賽中途閂咗，會由嗰一站重新開始。</li>
+    </ul>
+  </details>
+  <button id="resetSeason" class="more" style="align-self:center">重新開季</button>
 </div></div>
 
 <script>/*__ENGINE__*/</script>
@@ -360,13 +375,15 @@ const tyreDot = (k) => `<span class="tyre" style="color:${TYRE[k]}">${k}</span>`
 
 const world = PitwallEngine.makeWorld(WORLD_RAW);
 const mine = world.drivers.filter((d) => d.player).map((d) => d.code);
+const myTeam = world.drivers.find((d) => d.player).team.name;
 let race, snap, sel = mine[0], speed = 10, paused = true, started = false, acc = 0, lastT = 0, seenEvents = 0;
-const more = { mode: false, comp: false };
-let cmdTab = 'mode', openOpt = -1;
+const more = { mode: true, comp: true, stop: true };   // each list of pros and cons is shown whole or hidden whole
+let cmdTab = 'mode', openOpt = false;
 let gapMode = 'lead', pickComp = {}, pickStint = {}, hist = {}, lastLap = {}, lastTable = 0, finishedShown = false;
 
 // ---- track -----------------------------------------------------------
-const line = $('line'), LEN = line.getTotalLength(), dots = $('dots'), NS = 'http://www.w3.org/2000/svg';
+const line = $('line'), dots = $('dots'), NS = 'http://www.w3.org/2000/svg';
+let LEN = line.getTotalLength();
 const dotEl = {};
 function makeDots() {
   dots.innerHTML = '';
@@ -441,7 +458,7 @@ function drawWeather() {
   $('wxBox').hidden = !snap.weather;
   if (!snap.weather) return;
   const ol = snap.outlook, fc = snap.forecast, n = ol.length;
-  const lapS = world.track.base_lap_s * (1 + snap.wet * 0.15), lapAt = (min) => Math.min(snap.laps, Math.round(snap.lap + min * 60 / lapS));
+  const lapS = race.t.base_lap_s * (1 + snap.wet * 0.15), lapAt = (min) => Math.min(snap.laps, Math.round(snap.lap + min * 60 / lapS));
   const size = (p) => p > 0.6 ? '大雨' : p > 0.3 ? '中雨' : '細雨';
   const X0 = 4, W = 312 / n, COL = { dry: '#56606F', I: TYRE.I, W: TYRE.W };
   let g = '';
@@ -484,7 +501,7 @@ function gapText(c, i) {
     if (a.dnf) return ['', ''];
     if (c.finished && a.finished && c.lap === a.lap) return ['+' + (c.gap - (a.gap || 0)).toFixed(1), 'var(--text)'];
     const d = (a.dist - c.dist);
-    if (d >= world.track.length_m) return ['+' + Math.floor(d / world.track.length_m) + ' 圈', 'var(--mute)'];
+    if (d >= race.t.length_m) return ['+' + Math.floor(d / race.t.length_m) + ' 圈', 'var(--mute)'];
     return ['+' + Math.max(0, c.gap - (a.gap || 0)).toFixed(1), 'var(--text)'];
   }
   if (c.lapsDown >= 1) return ['+' + c.lapsDown + ' 圈', 'var(--mute)'];
@@ -530,20 +547,22 @@ function drawSide() {
   $('enBar').style.width = c.energy + '%';
   $('enBar').style.background = c.energy <= 5 ? 'var(--red)' : 'var(--green)';
   $('fuVal').textContent = c.fuel.toFixed(0) + ' kg';
-  $('fuBar').style.width = (c.fuel / world.track.fuel_start_kg * 100) + '%';
+  $('fuBar').style.width = (c.fuel / race.t.fuel_start_kg * 100) + '%';
 
   drawOptions(c);
   drawSwap(c, live);
-  let rowAll = true;      // false: only the option in use is spelled out
-  const moreBtn = (k) => `<button class="more" data-more="${k}">${more[k] ? '收埋 ▴' : '比較全部選擇 ▾'}</button>`;
-  const row = (name, on, pros, cons) => !on && !rowAll ? '' : `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
+  let rowAll = true;      // false: the whole list is folded away
+  const moreBtn = (k) => `<button class="more" data-more="${k}">${more[k] ? '收埋全部好處壞處 ▴' : '顯示全部好處壞處 ▾'}</button>`;
+  const row = (name, on, pros, cons) => !rowAll ? '' : `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
   for (const b of $('stopMode').children) b.classList.toggle('on', (b.dataset.f === '1') === c.fastStop);
   const cr = c.crew, pcnt = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0);
   if (cr) {
     const coh = cr.cohesion === null ? '' : `、默契 ${Math.round(cr.cohesion * 100)}`;
+    rowAll = more.stop;
     $('stopNote').html = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次最少蝕 ${world.model.pit_fumble_min_s} 秒，平均約 ${(world.model.pit_fumble_min_s + world.model.pit_fumble_mean_s).toFixed(1)} 秒。另外每次入站有約 ${Math.round(cr.holdup * 100)}% 機會因為修車、罰時或者等位被阻（平均蝕約 ${Math.round(world.model.pit_holdup_min_s + world.model.pit_holdup_mean_s)} 秒），同手法無關。</div>`
       + row('穩陣', !c.fastStop, [`成功率 ${pcnt(1 - cr.safeErr)}%`], [`出錯機會 ${pcnt(cr.safeErr)}%`, '冇額外時間賺'])
-      + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]);
+      + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]) + moreBtn('stop');
+    rowAll = true;
   }
   const lg = $('lunge'), pcx = live ? race.passChance(c.code) : null;
   lg.disabled = !live || snap.sc || c.inPit;
@@ -608,8 +627,8 @@ function drawSide() {
   box.disabled = !live || c.inPit || snap.chequered;
   box.classList.toggle('wait', !!c.pendingPit);
   box.textContent = c.inPit ? '入站中…' : c.pendingPit ? `已通知：過線入站換${TNAME[c.pendingPit]} · 撳一下取消` : '本圈入站';
-  $('boxNote').textContent = snap.sc ? '安全車期間：入站蝕約 ' + (world.track.pit_loss_s * world.track.pit_loss_sc_factor).toFixed(0) + ' 秒嘅賽道位置，但全場拉埋咗，容易失位。'
-    : '正常入站大約蝕 ' + (world.track.pit_loss_s + 0).toFixed(0) + ' 秒。指令喺車手過起點線時執行。';
+  $('boxNote').textContent = snap.sc ? '安全車期間：入站蝕約 ' + (race.t.pit_loss_s * race.t.pit_loss_sc_factor).toFixed(0) + ' 秒嘅賽道位置，但全場拉埋咗，容易失位。'
+    : '正常入站大約蝕 ' + (race.t.pit_loss_s + 0).toFixed(0) + ' 秒。指令喺車手過起點線時執行。';
 }
 
 // ---- strategy options with projected finishing positions -------------
@@ -626,11 +645,11 @@ function drawOptions(c) {
   $('opts').html = proj.options.map((o, i) => {
     const d = o.delta;
     const diff = i === 0 ? '而家用緊' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
-    const open = openOpt === i;
+    const open = openOpt;
     return `<div class="opt${i === 0 ? ' on' : ''}" data-i="${i}" role="button" tabindex="0"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}</small></span><span class="e">預計 P${o.pos}<br><small>${diff} ${open ? '▴' : '▾'}</small></span>`
       + (open ? `<span class="pc" style="grid-column:2 / 4">${o.pros.map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${o.cons.map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}`
         + (i === 0 ? '' : `<button class="doit" data-do="${i}">照呢個做</button>`) + `</span>` : '') + `</div>`;
-  }).join('');
+  }).join('') + (proj.options.length ? `<button class="more" data-all="1">${openOpt ? '收埋全部好處壞處 ▴' : '顯示全部好處壞處 ▾'}</button>` : '');
 }
 function drawSwap(c, live) {
   const mate = race.mateOf(c.code), b = $('swap');
@@ -642,7 +661,7 @@ function drawSwap(c, live) {
 
 // ---- radio: the engineer's advice and the drivers' questions -----------
 let inbox = {}, mem = {}, advLap = {}, scPrev = false, autoPause = true, pausedByRadio = false;
-const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale', 'intel', 'feel', 'rain', 'dry', 'forecast']);
+const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale', 'intel', 'feel', 'sense', 'rain', 'dry', 'forecast']);
 function post(m) {
   if (!m) return;
   inbox[m.code] = m;
@@ -664,8 +683,9 @@ function radioTick() {
     advLap[code] = rc.lap;
     const me = mem[code];
     if (me.revertAt && rc.lap >= me.revertAt) { me.revertAt = null; race.setMode(code, 'standard'); }
-    if (inbox[code] && (rc.lap > inbox[code].lap || rc.dnf || rc.finished)) delete inbox[code];
-    if (!inbox[code]) post(PitwallEngineer.advise(race, code, me));
+    const nm = PitwallEngineer.advise(race, code, me);   // asked every lap: a routine report gives way to anything new
+    if (inbox[code] && (nm || rc.lap > inbox[code].lap + (inbox[code].keep || 0) || rc.dnf || rc.finished)) delete inbox[code];
+    post(nm);
   }
   scPrev = sc;
 }
@@ -683,13 +703,13 @@ function drawInbox() {
   const items = mine.map((c) => inbox[c]).filter(Boolean);
   $('inbox').html = items.length ? items.map((m) => {
     const c = car(m.code);
-    return `<div class="rm${PAUSE_KINDS.has(m.kind) ? '' : ' soft'}"><div class="rh"><span class="n">${c.num}</span><b style="color:var(--text);font-weight:600">${m.code} ${NAMES[m.code] || ''}</b><span>${m.from === 'driver' ? '車手無線電' : '工程師'} · 第 ${m.lap + 1} 圈 · P${c.pos}</span></div>`
+    return `<div class="rm${PAUSE_KINDS.has(m.kind) ? '' : ' soft'}"><div class="rh"><span class="n">${c.num}</span><b style="color:var(--text);font-weight:600">${m.code} ${NAMES[m.code] || ''}</b><span>${m.from === 'driver' ? '車手無線電 · 第六感 ' + (race.byCode[m.code].d.sense ?? 70) : '工程師'} · 第 ${m.lap + 1} 圈 · P${c.pos}</span></div>`
       + `<div class="rt">${m.from === 'driver' ? '「' + esc(m.text) + '」' : esc(m.text)}</div>`
       + (m.rec ? `<div class="rr"><b>工程師</b>　${esc(m.rec)}</div>` : '')
       + (m.noRec ? `<div class="rr" style="color:#FF8A8A">呢個工程師計唔到，冇建議。由你決定。</div>` : '')
       + `<div class="rb">${m.choices.map((ch, i) => `<div class="chc"><button class="${i === 0 && !m.noRec ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`
         + `<div class="pc"><span class="pro"><b>好處</b>${esc(ch.pro || '')}</span><span class="con"><b>壞處</b>${esc(ch.con || '')}</span></div></div>`).join('')}</div></div>`;
-  }).join('') : `<div class="note">暫時冇嘢要你決定。車手有嘢問、工程師有建議（入站時機、undercut、安全車、隊令）會喺呢度出現，橙色掣係工程師嘅建議。</div>`;
+  }).join('') : `<div class="note">暫時冇嘢要你決定。工程師每隔幾圈會報告前後車差距同輪胎狀況；車手有嘢問、有入站時機、undercut、安全車、隊令呢類決定，都會喺呢度出現。橙色掣係工程師嘅建議。車手亦會講啲得佢先感覺到嘅嘢（套胎、雨點、前車嘅輪胎），準唔準睇佢嘅第六感；有時佢只係講吓廢話。</div>`;
 }
 
 // ---- gap chart -------------------------------------------------------
@@ -778,13 +798,13 @@ function comment(lap, text) {
     tvAdd({kind: crash ? 'crash' : 'mech', A: X, cap: `${X} 退賽 · ${WHY[m[2]] || m[2]}`, pri: 3});
   } else if ((m = text.match(/^Safety car \((.+)\)$/))) {
     say(lap, 'a', `安全車出動！（${WHY[m[1]] || m[1]}）`, 'big');
-    say(lap, 'b', `全場車距會拉埋。未入站嘅車而家入站只蝕大約 ${(world.track.pit_loss_s * world.track.pit_loss_sc_factor).toFixed(0)} 秒，不過出站位置要計清楚。`);
+    say(lap, 'b', `全場車距會拉埋。未入站嘅車而家入站只蝕大約 ${(race.t.pit_loss_s * race.t.pit_loss_sc_factor).toFixed(0)} 秒，不過出站位置要計清楚。`);
     tvAdd({kind: 'sc', cap: '安全車出動', pri: 3});
   } else if (text === 'Safety car in, racing resumes') {
     say(lap, 'a', '安全車返回維修站，重新起步！全部車貼埋一齊，睇下邊個把握到機會。', 'big');
   } else if (text === 'Chequered flag') {
     const w = snap.cars[0];
-    say(lap, 'a', `方格旗！${w.code} 為 ${w.team} 贏出示範大獎賽！`, 'big');
+    say(lap, 'a', `方格旗！${w.code} 為 ${w.team} 贏出${race.t.name}！`, 'big');
     tvAdd({kind: 'flag', A: w.code, cap: `${w.code} 衝線 · 冠軍`, pri: 4});
   } else if ((m = text.match(/^\[pit wall\] (\w+): box this lap for (\w)$/))) say(lap, 'w', `${m[1]}，本圈入站，換${TNAME[m[2]]}。`, 'mine');
   else if ((m = text.match(/^\[pit wall\] (\w+): stay out$/))) say(lap, 'w', `${m[1]}，取消入站，留喺賽道。`, 'mine');
@@ -795,7 +815,7 @@ function comment(lap, text) {
   else if ((m = text.match(/^(\w+) lets (\w+) through$/))) say(lap, 'a', `隊令！${m[1]} 讓開，${m[2]} 上前。`, 'mine');
   else if (text.startsWith('Grid: ')) {
     const g = text.slice(6).split(' ');
-    say(0, 'a', `歡迎收睇示範大獎賽。${g[0]} 頭位起步，${g[1]} 第二，${g[2]} 第三。`);
+    say(0, 'a', `歡迎收睇${race.t.name}，今季第 ${season.round + 1} 站。${g[0]} 頭位起步，${g[1]} 第二，${g[2]} 第三。`);
     say(0, 'b', `Aurora 兩架車：${mine.map((c) => c + ' 排第 ' + (g.indexOf(c) + 1)).join('，')}。今場輪胎損耗${race.tyreSeverity > 1.15 ? '偏高，預計多數車兩停' : race.tyreSeverity < 0.87 ? '偏低，一停應該夠' : '正常，一停兩停都有人揀'}。`);
   }
 }
@@ -889,19 +909,105 @@ function tvTick(now) {
 }
 
 // ---- results ---------------------------------------------------------
+// ---- season: calendar, points, saved progress ---------------------------
+const POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const SAVE_KEY = 'pitwall-season-v1';
+const TRACKS = world.tracks;
+const store = {       // this browser only: good enough for a prototype, and it must never break the page
+  load() { try { const v = JSON.parse(localStorage.getItem(SAVE_KEY)); return v && v.v === 1 && v.round <= TRACKS.length ? v : null; } catch (e) { return null; } },
+  save(v) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(v)); return true; } catch (e) { return false; } },
+};
+const freshSeason = () => ({ v: 1, seed: (Date.now() % 900000) + 1000, round: 0, rain: 'real', results: [], drv: {}, team: {} });
+let season = store.load() || freshSeason();
+let view = 'paddock';      // paddock | results | final
+
+function table(points, key, top) {
+  const rows = Object.entries(points).sort((a, b) => b[1] - a[1]);
+  const isMe = (k) => key === 'drv' ? mine.includes(k) : k === myTeam;
+  const colour = (k) => key === 'drv' ? TEAM[race.byCode[k].d.team.name] : TEAM[k];
+  const pick = rows.map((r, i) => [i + 1, r]).filter(([pos, r]) => !top || pos <= top || isMe(r[0]));
+  return pick.map(([pos, [k, v]]) => `<div class="st${isMe(k) ? ' me' : ''}"><span class="p">${pos}</span><span class="tb" style="background:${colour(k)}"></span><span>${k}${key === 'drv' && NAMES[k] ? ' ' + NAMES[k] : ''}</span><span class="n">${v}</span></div>`).join('');
+}
+function standings(top) {
+  const drv = {}, team = {};
+  for (const c of race.cars) { drv[c.d.code] = season.drv[c.d.code] || 0; team[c.d.team.name] = season.team[c.d.team.name] || 0; }
+  return `<div class="sth">車手積分</div>${table(drv, 'drv', top)}<div class="sth">車隊積分</div>${table(team, 'team', top)}`;
+}
+function trackCard(t) {
+  const bar = (label, v) => `<div class="tk"><span>${label}</span><div class="bar"><i style="width:${Math.round(v / 0.5 * 100)}%;background:var(--acc)"></i></div><span style="text-align:right">${Math.round(v * 100)}%</span></div>`;
+  const level = (v, lo, hi, words) => words[v < lo ? 0 : v < hi ? 1 : 2];
+  const order = Object.values(world.teams).map((tm) => [tm.name, PitwallEngine.carDelta(tm, t)]).sort((a, b) => a[1] - b[1]);
+  const here = order.findIndex((x) => x[0] === myTeam) + 1;
+  const avg = Object.values(world.teams).map((tm) => [tm.name, TRACKS.reduce((sum, x) => sum + PitwallEngine.carDelta(tm, x), 0)]).sort((a, b) => a[1] - b[1]).findIndex((x) => x[0] === myTeam) + 1;
+  const lap = t.base_lap_s;
+  return `<p style="color:var(--mute);line-height:1.6">${esc(t.note)}</p>`
+    + `<div class="kv"><div><small>比賽距離</small><b>${t.laps} 圈 · 每圈約 ${Math.floor(lap / 60)}:${String(Math.round(lap % 60)).padStart(2, '0')}</b></div><div><small>超車</small><b>${level(t.overtake_difficulty, 0.35, 0.6, ['容易', '一般', '好難'])}</b></div>`
+    + `<div><small>輪胎損耗</small><b>${level(t.tyre_severity, 0.88, 1.1, ['低，一停為主', '中等', '高，多數兩停'])}</b></div><div><small>入站損失</small><b>約 ${Math.round(t.pit_loss_s + 2.8)} 秒</b></div>`
+    + `<div><small>落雨機會</small><b>${Math.round(Math.min(0.9, t.rain_chance * (world.model.weather.rain_factor || 1)) * 100)}%</b></div><div><small>安全車</small><b>${level(t.sc_prob_per_lap * t.laps, 0.07, 0.12, ['少', '一般', '多'])}</b></div></div>`
+    + `<div style="display:flex;flex-direction:column;gap:5px"><div class="sth" style="margin:4px 0 0">賽道着重</div>${bar('低速彎', t.weights.low_speed)}${bar('高速彎', t.weights.high_speed)}${bar('直路', t.weights.straight)}${bar('出彎牽引', t.weights.traction)}</div>`
+    + `<p style="line-height:1.6">${myTeam} 架車喺呢條賽道預計排第 <b style="color:var(--text)">${here}</b> 快（全年平均第 ${avg}）。${here < avg ? '呢站啱你架車，要把握。' : here > avg ? '呢站唔啱你架車，目標係減少損失。' : ''}</p>`;
+}
+function showPaddock() {
+  view = 'paddock';
+  const t = race.t;
+  $('dTitle').textContent = t.name;
+  $('dRound').textContent = `第 ${season.round + 1} 站 / 共 ${TRACKS.length} 站`;
+  const g = mine.map((code) => { const c = car(code); return `${code} 第 ${c.grid} 位（${TNAME[c.compound]}）`; }).join('，');
+  const sev = snap.tyreSeverity / t.tyre_severity;
+  const wx = snap.wet > 0.2 ? '濕地起步' : snap.forecast.some((f) => f.kind === 'coming' && f.prob >= 0.3) ? '預報賽事期間可能落雨' : '暫時未見有雨';
+  $('dBody').innerHTML = trackCard(t)
+    + `<p style="line-height:1.6">排位結果：<b style="color:var(--text)">${g}</b>。<br>今日輪胎損耗比呢條賽道平時<b style="color:var(--text)">${sev > 1.12 ? '高' : sev < 0.9 ? '低' : '差唔多'}</b>；天氣：<b style="color:var(--text)">${wx}</b>。</p>`
+    + (season.round > 0 ? `<details><summary style="cursor:pointer;color:var(--acc)">積分榜（${season.round} 站後）</summary>${standings(0)}</details>` : '');
+  $('res').hidden = true;
+  $('rainPick').hidden = false; $('howto').hidden = false; $('resetSeason').hidden = season.round === 0;
+  for (const b of $('rainMode').children) b.classList.toggle('on', b.dataset.r === season.rain);
+  $('go').textContent = '開始比賽';
+  $('veil').hidden = false;
+}
 function showResults() {
   finishedShown = true;
+  view = 'results';
   const res = race.results();
-  $('dTitle').textContent = '比賽完結';
-  const m = res.filter((r) => mine.includes(r.code)).map((r) => `${r.code} ${r.dnf ? '退賽' : '第 ' + r.pos + ' 位（起步第 ' + r.grid + '）'}`).join('　');
-  $('dBody').innerHTML = `<p>冠軍：<b style="color:var(--text)">${res[0].code}</b>（${res[0].team}）。你嘅車手：<b style="color:var(--text)">${m}</b></p>`
-    + (res.some((r) => mine.includes(r.code) && !r.twoCompounds) ? '<p class="warn">你有車手冇用到兩種輪胎，現實會被取消資格。</p>' : '');
+  if (season.results.length === season.round) {          // record this round once
+    const gained = {};
+    res.forEach((r) => {
+      const pts = r.dnf ? 0 : (POINTS[r.pos - 1] || 0);
+      gained[r.code] = pts;
+      season.drv[r.code] = (season.drv[r.code] || 0) + pts;
+      season.team[r.team] = (season.team[r.team] || 0) + pts;
+    });
+    season.results.push({ track: race.t.id, order: res.map((r) => [r.code, r.dnf ? 0 : r.pos]), gained });
+    season.round += 1;
+    store.save(season);
+  }
+  const last = season.results[season.results.length - 1];
+  const done = season.round >= TRACKS.length;
+  $('dTitle').textContent = race.t.name + ' · 賽果';
+  $('dRound').textContent = `第 ${season.round} 站 / 共 ${TRACKS.length} 站`;
+  const m = res.filter((r) => mine.includes(r.code)).map((r) => `${r.code} ${r.dnf ? '退賽' : '第 ' + r.pos + ' 位（起步第 ' + r.grid + '）'}，+${last.gained[r.code]} 分`).join('；');
+  $('dBody').innerHTML = `<p style="line-height:1.6">冠軍：<b style="color:var(--text)">${res[0].code}</b>（${res[0].team}）。<br>你嘅車手：<b style="color:var(--text)">${m}</b>。</p>`
+    + (res.some((r) => mine.includes(r.code) && !r.twoCompounds) ? '<p class="warn">你有車手冇用到兩種輪胎，現實會被取消資格。</p>' : '')
+    + `<details><summary style="cursor:pointer;color:var(--acc)">積分榜（${season.round} 站後）</summary>${standings(0)}</details>`;
   $('res').hidden = false;
   $('res').innerHTML = res.map((r) => {
     const g = r.dnf ? '退賽' : r.pos === 1 ? clockFmt(r.time) : r.lapsDown > 0 ? '+' + r.lapsDown + ' 圈' : '+' + r.gapS.toFixed(1);
-    return `<div class="trow${mine.includes(r.code) ? ' me' : ''}${r.dnf ? ' out' : ''}"><span class="p">${r.dnf ? '' : r.pos}</span><span class="tb" style="background:${TEAM[r.team]}"></span><span class="c">${r.code}</span><span class="g">${g}</span><span class="a">${r.stops} 停</span></div>`;
+    return `<div class="trow${mine.includes(r.code) ? ' me' : ''}${r.dnf ? ' out' : ''}"><span class="p">${r.dnf ? '' : r.pos}</span><span class="tb" style="background:${TEAM[r.team]}"></span><span class="c">${r.code}</span><span class="g">${g}</span><span class="a">${last.gained[r.code] ? '+' + last.gained[r.code] : ''}</span></div>`;
   }).join('');
-  $('go').textContent = '再玩一場';
+  $('rainPick').hidden = true; $('howto').hidden = true; $('resetSeason').hidden = true;
+  $('go').textContent = done ? '睇賽季總結' : `下一站：${TRACKS[season.round].name}`;
+  $('veil').hidden = false;
+}
+function showFinal() {
+  view = 'final';
+  const rank = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1]);
+  const d = rank(season.drv), tm = rank(season.team);
+  const myPos = tm.findIndex((x) => x[0] === myTeam) + 1;
+  $('dTitle').textContent = '賽季總結';
+  $('dRound').textContent = `${TRACKS.length} 站完成`;
+  $('dBody').innerHTML = `<p style="line-height:1.7">車手冠軍：<b style="color:var(--text)">${d[0][0]}</b>（${d[0][1]} 分）。車隊冠軍：<b style="color:var(--text)">${tm[0][0]}</b>（${tm[0][1]} 分）。<br>${myTeam} 排車隊第 <b style="color:var(--text)">${myPos}</b>，共 ${season.team[myTeam] || 0} 分；${mine.map((c) => `${c} 第 ${d.findIndex((x) => x[0] === c) + 1} 位`).join('，')}。</p>${standings(0)}`;
+  $('res').hidden = true;
+  $('rainPick').hidden = true; $('howto').hidden = true; $('resetSeason').hidden = true;
+  $('go').textContent = '開新一季';
   $('veil').hidden = false;
 }
 
@@ -933,19 +1039,22 @@ function frame(t) {
   tvTick(t);
   requestAnimationFrame(frame);
 }
-function newRace(fixed) {
-  const seed = fixed || (Date.now() % 1000000) + 1;
-  race = new PitwallEngine.Race(world, seed, 0.1);
-  inbox = {}; mem = {}; advLap = {}; scPrev = false; pausedByRadio = false; projKey = '';
+function newRace(fixed, trackIndex) {
+  const round = Math.min(season.round, TRACKS.length - 1);
+  const t = TRACKS[trackIndex === undefined ? round : trackIndex];
+  const seed = fixed || season.seed * 10 + round;
+  world.model.weather.rain_factor = season.rain === 'demo' ? 3 : 1;
+  race = new PitwallEngine.Race(world, seed, 0.1, t);
+  $('lineBg').setAttribute('d', t.path); line.setAttribute('d', t.path);
+  LEN = line.getTotalLength();
+  $('hTitle').textContent = `${t.name} · 第 ${round + 1} 站`;
+  inbox = {}; mem = {}; advLap = {}; scPrev = false; pausedByRadio = false; projKey = ''; 
   seenEvents = 0; lines = []; lastCallLap = 0; tvQueue = []; tvUntil = 0; hist = {}; lastLap = {}; pickComp = {}; pickStint = {}; finishedShown = false; acc = 0; started = false; paused = true;
   $('feed').innerHTML = ''; $('ticker').innerHTML = '';
-  $('seed').textContent = ' 比賽編號 ' + seed + '。';
+  $('seed').textContent = ' 賽季編號 ' + season.seed + '。';
   makeDots();
   drawAll(true);
-  const g = mine.map((code) => { const c = car(code); return `${code} 第 ${c.grid} 位起步（${TNAME[c.compound]}）`; }).join('，');
-  const sev = snap.tyreSeverity;
-  const el = $('gridLine');
-  if (el) el.innerHTML = `排位結果：<b style="color:var(--text)">${g}</b>。<br>今場輪胎損耗：<b style="color:var(--text)">${sev > 1.15 ? '偏高，多數要兩停' : sev < 0.87 ? '偏低，一停為主' : '正常'}</b>。` + (snap.weather ? `<br>天氣：<b style="color:var(--text)">${snap.wet > 0.2 ? '濕地起步' : snap.forecast.some((f) => f.kind === 'coming' && f.prob >= 0.3) ? '預報賽事期間可能落雨' : '暫時未見有雨'}</b>。` : '');
+  showPaddock();
 }
 
 // ---- controls --------------------------------------------------------
@@ -977,8 +1086,7 @@ $('opts').addEventListener('click', (e) => {
   if (go && proj && started) {
     const o = proj.options[+go.dataset.do];
     if (o.now) race.orderPit(sel, o.plan[0][1]); else act(sel, ['plan', o.plan]);
-    openOpt = -1;
-  } else if (card && card.dataset.i !== undefined) openOpt = openOpt === +card.dataset.i ? -1 : +card.dataset.i;
+  } else if (card || e.target.closest('[data-all]')) openOpt = !openOpt;
   drawAll(true);
 });
 $('cmdTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { cmdTab = b.dataset.t; drawAll(true); } });
@@ -990,7 +1098,7 @@ $('swap').addEventListener('click', () => {
   if (mate && started) act(sel, ['letby', mate.d.code]);
   drawAll(true);
 });
-$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code; openOpt = -1; drawAll(true); } });
+$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code;  drawAll(true); } });
 $('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && started) { act(sel, ['mode', b.dataset.m]); drawAll(true); } });
 $('comps').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -1014,35 +1122,36 @@ $('gapMode').addEventListener('click', (e) => {
   for (const x of $('gapMode').children) x.classList.toggle('on', x === b);
   drawAll(true);
 });
-const RAIN = { real: WORLD_RAW.model.weather ? WORLD_RAW.model.weather.rain_chance : 0, demo: 0.4 };
 $('rainMode').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || started || !world.model.weather) return;
-  world.model.weather.rain_chance = RAIN[b.dataset.r];
-  for (const x of $('rainMode').children) x.classList.toggle('on', x === b);
+  if (!b || started) return;
+  season.rain = b.dataset.r;
+  store.save(season);
   newRace();
 });
 $('go').addEventListener('click', () => {
-  if (finishedShown) {
-    $('dTitle').textContent = '示範大獎賽 · 正賽';
-    $('res').hidden = true;
-    $('dBody').innerHTML = '<p id="gridLine"></p>';
-    newRace();
-    $('go').textContent = '開始比賽';
-    $('rainPick').hidden = false;
+  if (view === 'results') {
+    if (season.round >= TRACKS.length) showFinal(); else newRace();
     return;
   }
+  if (view === 'final') { season = freshSeason(); store.save(season); newRace(); return; }
   $('veil').hidden = true;
-  $('rainPick').hidden = true;
   started = true; paused = false;
   say(1, 'a', '五盞紅燈熄滅，比賽開始！', 'big');
   tvShow({kind: 'start', cap: '起步', pri: 4});
   drawAll(true);
 });
+let resetArmed = 0;
+$('resetSeason').addEventListener('click', () => {
+  if (Date.now() - resetArmed < 4000) { season = freshSeason(); store.save(season); resetArmed = 0; $('resetSeason').textContent = '重新開季'; newRace(); return; }
+  resetArmed = Date.now();
+  $('resetSeason').textContent = '再撳一下確定：而家嘅積分會清除';
+});
 document.addEventListener('keydown', (e) => { if (e.code === 'Space' && started && e.target === document.body) { e.preventDefault(); paused = !paused; drawAll(true); } });
 
-newRace();
-window.__pw = { get race() { return race; }, get snap() { return snap; }, newRace };
+Object.assign(world.model, WORLD_RAW.season_model || {});      // a season on real circuits needs less dice (see web/check_season.py)
+if (season.round >= TRACKS.length) { newRace(); showFinal(); } else newRace();
+window.__pw = { get race() { return race; }, get snap() { return snap; }, get season() { return season; }, newRace };
 requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(frame); });
 </script>
 </body>
