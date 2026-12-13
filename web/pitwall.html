@@ -210,7 +210,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   <div class="panel card">
     <span class="ttl">策略</span>
     <div id="opts"></div>
-    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳一個方案睇好處壞處，再決定照唔照做。</div>
+    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳任何一個方案，全部方案嘅好處壞處會一齊打開或者收埋，方便比較。</div>
     <div class="sw"><span>由工程師叫入站<br><span class="mute" style="font-size:12px" id="autoNote"></span></span><button id="auto"></button></div>
     <div id="rule" class="note warn off">未用過第二種輪胎。規則要求正賽最少用兩種。</div>
   </div>
@@ -347,7 +347,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
       <li>右上角可以暫停同轉速度。</li>
       <li>揀車手，喺指令區三個分頁落指令：跑法、入站、進攻 · 隊令。</li>
       <li>無線電一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
-      <li>策略一格列出幾個方案同預計名次，撳開睇好處壞處，再決定照唔照做。</li>
+      <li>策略一格列出幾個方案同預計名次，撳一下，全部方案嘅好處壞處一齊打開，再決定照唔照做。</li>
       <li>頂部同賽道下面有即時天氣同預報。預報有誤差。落雨要換半雨胎或者全雨胎。</li>
       <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
       <li>進度每站完結後自動儲存喺呢部裝置嘅瀏覽器；比賽中途閂咗，會由嗰一站重新開始。</li>
@@ -377,8 +377,8 @@ const world = PitwallEngine.makeWorld(WORLD_RAW);
 const mine = world.drivers.filter((d) => d.player).map((d) => d.code);
 const myTeam = world.drivers.find((d) => d.player).team.name;
 let race, snap, sel = mine[0], speed = 10, paused = true, started = false, acc = 0, lastT = 0, seenEvents = 0;
-const more = { mode: false, comp: false };
-let cmdTab = 'mode', openOpt = -1;
+const more = { mode: true, comp: true, stop: true };   // each list of pros and cons is shown whole or hidden whole
+let cmdTab = 'mode', openOpt = false;
 let gapMode = 'lead', pickComp = {}, pickStint = {}, hist = {}, lastLap = {}, lastTable = 0, finishedShown = false;
 
 // ---- track -----------------------------------------------------------
@@ -551,16 +551,18 @@ function drawSide() {
 
   drawOptions(c);
   drawSwap(c, live);
-  let rowAll = true;      // false: only the option in use is spelled out
-  const moreBtn = (k) => `<button class="more" data-more="${k}">${more[k] ? '收埋 ▴' : '比較全部選擇 ▾'}</button>`;
-  const row = (name, on, pros, cons) => !on && !rowAll ? '' : `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
+  let rowAll = true;      // false: the whole list is folded away
+  const moreBtn = (k) => `<button class="more" data-more="${k}">${more[k] ? '收埋全部好處壞處 ▴' : '顯示全部好處壞處 ▾'}</button>`;
+  const row = (name, on, pros, cons) => !rowAll ? '' : `<div class="pcr${on ? ' on' : ''}"><b>${name}</b><span class="pc">${pros.filter(Boolean).map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${cons.filter(Boolean).map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}</span></div>`;
   for (const b of $('stopMode').children) b.classList.toggle('on', (b.dataset.f === '1') === c.fastStop);
   const cr = c.crew, pcnt = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0);
   if (cr) {
     const coh = cr.cohesion === null ? '' : `、默契 ${Math.round(cr.cohesion * 100)}`;
+    rowAll = more.stop;
     $('stopNote').html = `<div class="note">維修組：技術 ${Math.round(cr.skill * 100)}${coh}。技術高，搏快賺得多；默契低，出錯就多。出錯一次最少蝕 ${world.model.pit_fumble_min_s} 秒，平均約 ${(world.model.pit_fumble_min_s + world.model.pit_fumble_mean_s).toFixed(1)} 秒。另外每次入站有約 ${Math.round(cr.holdup * 100)}% 機會因為修車、罰時或者等位被阻（平均蝕約 ${Math.round(world.model.pit_holdup_min_s + world.model.pit_holdup_mean_s)} 秒），同手法無關。</div>`
       + row('穩陣', !c.fastStop, [`成功率 ${pcnt(1 - cr.safeErr)}%`], [`出錯機會 ${pcnt(cr.safeErr)}%`, '冇額外時間賺'])
-      + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]);
+      + row('搏快', c.fastStop, [`成功率 ${pcnt(1 - cr.fastErr)}%，成功就快約 ${cr.fastGain.toFixed(1)} 秒`, '差距好窄嘅 undercut 可能就靠呢幾分秒'], [`出錯機會 ${pcnt(cr.fastErr)}%，係穩陣嘅 ${(cr.fastErr / cr.safeErr).toFixed(1)} 倍`]) + moreBtn('stop');
+    rowAll = true;
   }
   const lg = $('lunge'), pcx = live ? race.passChance(c.code) : null;
   lg.disabled = !live || snap.sc || c.inPit;
@@ -643,11 +645,11 @@ function drawOptions(c) {
   $('opts').html = proj.options.map((o, i) => {
     const d = o.delta;
     const diff = i === 0 ? '而家用緊' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
-    const open = openOpt === i;
+    const open = openOpt;
     return `<div class="opt${i === 0 ? ' on' : ''}" data-i="${i}" role="button" tabindex="0"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}</small></span><span class="e">預計 P${o.pos}<br><small>${diff} ${open ? '▴' : '▾'}</small></span>`
       + (open ? `<span class="pc" style="grid-column:2 / 4">${o.pros.map((t) => `<span class="pro"><b>＋</b>${esc(t)}</span>`).join('')}${o.cons.map((t) => `<span class="con"><b>－</b>${esc(t)}</span>`).join('')}`
         + (i === 0 ? '' : `<button class="doit" data-do="${i}">照呢個做</button>`) + `</span>` : '') + `</div>`;
-  }).join('');
+  }).join('') + (proj.options.length ? `<button class="more" data-all="1">${openOpt ? '收埋全部好處壞處 ▴' : '顯示全部好處壞處 ▾'}</button>` : '');
 }
 function drawSwap(c, live) {
   const mate = race.mateOf(c.code), b = $('swap');
@@ -1045,7 +1047,7 @@ function newRace(fixed, trackIndex) {
   $('lineBg').setAttribute('d', t.path); line.setAttribute('d', t.path);
   LEN = line.getTotalLength();
   $('hTitle').textContent = `${t.name} · 第 ${round + 1} 站`;
-  inbox = {}; mem = {}; advLap = {}; scPrev = false; pausedByRadio = false; projKey = ''; openOpt = -1;
+  inbox = {}; mem = {}; advLap = {}; scPrev = false; pausedByRadio = false; projKey = ''; 
   seenEvents = 0; lines = []; lastCallLap = 0; tvQueue = []; tvUntil = 0; hist = {}; lastLap = {}; pickComp = {}; pickStint = {}; finishedShown = false; acc = 0; started = false; paused = true;
   $('feed').innerHTML = ''; $('ticker').innerHTML = '';
   $('seed').textContent = ' 賽季編號 ' + season.seed + '。';
@@ -1083,8 +1085,7 @@ $('opts').addEventListener('click', (e) => {
   if (go && proj && started) {
     const o = proj.options[+go.dataset.do];
     if (o.now) race.orderPit(sel, o.plan[0][1]); else act(sel, ['plan', o.plan]);
-    openOpt = -1;
-  } else if (card && card.dataset.i !== undefined) openOpt = openOpt === +card.dataset.i ? -1 : +card.dataset.i;
+  } else if (card || e.target.closest('[data-all]')) openOpt = !openOpt;
   drawAll(true);
 });
 $('cmdTabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { cmdTab = b.dataset.t; drawAll(true); } });
@@ -1096,7 +1097,7 @@ $('swap').addEventListener('click', () => {
   if (mate && started) act(sel, ['letby', mate.d.code]);
   drawAll(true);
 });
-$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code; openOpt = -1; drawAll(true); } });
+$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code;  drawAll(true); } });
 $('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && started) { act(sel, ['mode', b.dataset.m]); drawAll(true); } });
 $('comps').addEventListener('click', (e) => {
   const b = e.target.closest('button');
