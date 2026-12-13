@@ -23,7 +23,7 @@ from web.export_world import world_json  # noqa: E402
 
 BIN = ROOT / "node_modules" / ".bin"
 DIST = ROOT / "web" / "dist"
-PARTS = {"engine": "PitwallEngine", "engineer": "PitwallEngineer"}
+PARTS = {"engine": "PitwallEngine", "engineer": "PitwallEngineer", "setup": "PitwallSetup"}
 
 
 def compile_engine(check: bool = True) -> dict[str, str]:
@@ -47,9 +47,10 @@ if __name__ == "__main__":
     html = (ROOT / "web" / "pitwall.html").read_text(encoding="utf-8")
     scripts = compile_engine()
     world = json.dumps(world_json(play=True), ensure_ascii=False).replace("</", "<\\/")
-    assert "/*__ENGINE__*/" in html and "/*__ENGINEER__*/" in html and "/*__WORLD__*/null" in html
+    assert all(f"/*__{part.upper()}__*/" in html for part in PARTS) and "/*__WORLD__*/null" in html
     html = (html.replace("/*__ENGINE__*/", scripts["engine"].replace("</script", "<\\/script"))
             .replace("/*__ENGINEER__*/", scripts["engineer"].replace("</script", "<\\/script"))
+            .replace("/*__SETUP__*/", scripts["setup"].replace("</script", "<\\/script"))
             .replace("/*__WORLD__*/null", world))
     DIST.mkdir(exist_ok=True)
     (DIST / "index.html").write_text(html, encoding="utf-8")

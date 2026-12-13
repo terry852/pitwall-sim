@@ -62,6 +62,10 @@ export interface Track {
   note?: string;
   path?: string;
   rain_chance?: number;
+  /** 0 = smooth, 1 = very bumpy with high kerbs (set-up model) */
+  bumps?: number;
+  /** 0 = cool, 1 = very hot (set-up model) */
+  heat?: number;
 }
 
 /** A running mode: seconds per lap, tyre wear multiplier, battery change per lap. */

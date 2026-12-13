@@ -83,11 +83,17 @@ RACE_DISTANCE_M = 305000
 SEASON_MODEL = {"race_tyre_sigma": 0.19, "team_race_sigma_s": 0.25}
 
 
+# Set-up model: how bumpy each circuit is and how hot it usually gets (design values)
+TRACK_SETUP = {"harbour": (0.90, 0.50), "highland": (0.20, 0.40), "demo": (0.40, 0.50),
+               "desert": (0.30, 0.95), "forest": (0.35, 0.30), "coast": (0.60, 0.60)}
+
+
 def season_tracks(ref: dict) -> list:
     out = []
     for spec in TRACKS:
         t = dict(ref)
         t.update({"id": spec["id"], "name": spec["name"], "note": spec["note"], "path": spec["path"], "rain_chance": spec["rain_chance"]})
+        t["bumps"], t["heat"] = TRACK_SETUP[spec["id"]]
         if not spec.get("reference"):
             laps = round(RACE_DISTANCE_M / spec["length_m"])
             d = spec["length_m"] / ref["length_m"]
