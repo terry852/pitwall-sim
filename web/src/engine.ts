@@ -16,6 +16,7 @@ import type {
   Compound, CrewOdds, Driver, ForecastItem, LapRow, Mode, Model, OutlookStep, PassChance, Plan, RawWorld, Stop,
   TeamOrder, Team, Track, WeatherOptions, WetCurves, World,
 } from "./types";
+import type { SetupEffect } from "./setup";
 
 const FOLLOW_GAP_M = 10.0;
 const PASS_GAP_M = 1.0;
@@ -366,6 +367,11 @@ export interface Car {
   fastStop: boolean;
   /** the driver takes big risks to pass until this lap */
   lungeUntil: number;
+  // car set-up against a typical rival's (0, 1, 1 when no set-up was given)
+  /** seconds a lap in the race */
+  setupS: number;
+  wearMul: number;
+  riskMul: number;
 }
 
 function newCar(d: Driver, tyres: Tyres): Car {
@@ -377,6 +383,7 @@ function newCar(d: Driver, tyres: Tyres): Car {
     scCalled: false, ease: 0.0, manual: false, tyres, pitOutLap: false, row: null,
     retireAt: null, retireKind: "",
     auto: true, playerCall: false, letBy: null, noAttack: null, setLife: 1.0, fastStop: false, lungeUntil: 0,
+    setupS: 0, wearMul: 1, riskMul: 1,
   };
 }
 
@@ -416,9 +423,12 @@ class Race {
   rain: number;
   wet: number;
   ruleOff: boolean;
+  private setups: Record<string, SetupEffect>;
 
   /* track: one of world.tracks; leave out for the reference track the simulator was calibrated on */
-  constructor(world: World, seed?: number | null, dt?: number, track?: Track) {
+  /* setups: what each of the pit wall's cars gains or loses from its set-up (see setup.ts); cars left out run a typical one */
+  constructor(world: World, seed?: number | null, dt?: number, track?: Track, setups?: Record<string, SetupEffect>) {
+    this.setups = setups || {};
     this.w = world;
     this.t = track || world.track;
     // The model's numbers are per lap of the reference track. S turns its
@@ -469,14 +479,18 @@ class Race {
     for (const name in this.w.teams) teamForm[name] = rng.gauss(0, m.team_race_sigma_s);
     const quali: [number, Driver, number][] = [];
     for (const d of this.w.drivers) {
-      const form = teamForm[d.team.name] + rng.gauss(0, m.driver_race_sigma_s);
-      const q = this._expectedPace(d) + this.S * (form + rng.gauss(0, lapSigma(d, m) * m.quali_sigma_factor));
+      // a car with a known set-up: part of its team's race-to-race swing is now that set-up, not luck
+      const fx = this.setups[d.code];
+      const form = teamForm[d.team.name] * (fx ? Math.sqrt(1 - fx.explained) : 1) + rng.gauss(0, m.driver_race_sigma_s);
+      const q = this._expectedPace(d) + this.S * (form + (fx ? fx.quali_s : 0) + rng.gauss(0, lapSigma(d, m) * m.quali_sigma_factor));
       quali.push([q, d, form]);
     }
     quali.sort((a, b) => a[0] - b[0]);
     quali.forEach(([, d, form], pos) => {
-      const wear = wearFactor(d, m) * this.tyreSeverity * this.D;
+      const fx = this.setups[d.code];
+      const wear = wearFactor(d, m) * this.tyreSeverity * this.D * (fx ? fx.wear : 1);
       const c = newCar(d, new Tyres(this.t, this.w.compounds, wear, m, this.S));
+      if (fx) { c.setupS = fx.race_s; c.wearMul = fx.wear; c.riskMul = fx.risk; }
       c.dist = -pos * 8.0;
       c.fuel = this.t.fuel_start_kg;
       c.grid = pos + 1;
@@ -524,12 +538,12 @@ class Race {
     const S = this.S, D = this.D;
     const clean = this.t.base_lap_s + S * (carDelta(c.d.team, this.t) + paceDelta(c.d, m) + c.form
       + tyreTime(this._compound(c), c.tyreAge, c.tyreWear, m)
-      + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease
+      + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease + c.setupS
       + (this.wx ? wetLoss(c.compound, this.wet) : 0));
     c.cleanTarget = clean;
     const risk = this.wx ? wetRisk(c.compound, this.wet) : 1;
     let lt = clean + S * this.rng.gauss(0, lapSigma(c.d, m) * (1 + this.wet));
-    if (this.rng.random() < errorProb(c.d, m) * risk * D) {
+    if (this.rng.random() < errorProb(c.d, m) * risk * D * c.riskMul) {
       const loss = S * this.rng.uniform(m.error_loss_min_s, m.error_loss_max_s);
       lt += loss;
       this.log(c.lap + 1, `${c.d.code} mistake, loses ${loss.toFixed(1)}s`);
@@ -765,7 +779,7 @@ class Race {
     c.aheadCode = ahead ? ahead.d.code : null; c.behindCode = behind ? behind.d.code : null;
     const inDirty = gapAhead !== null && gapAhead < m.dirty_air_gap_s;
     const mode = this.modes[c.mode];
-    let wear = wearFactor(c.d, m) * this.tyreSeverity * this.D * mode.wear * (inDirty ? m.dirty_air_wear : 1.0);
+    let wear = wearFactor(c.d, m) * this.tyreSeverity * this.D * c.wearMul * mode.wear * (inDirty ? m.dirty_air_wear : 1.0);
     if (c.ease > 0) wear *= 1 - m.manage_wear_saving * c.ease / m.manage_max_s;
     if (WET[c.compound] && this.m.weather) wear *= 1 + this.m.weather.rain_tyre_dry_wear * (1 - this.wet);       // rain tyres tear themselves up on a drying track
     c.tyreAge += 1;
@@ -810,7 +824,7 @@ class Race {
   _planRetirement(c: Car): void {
     const t = this.t;
     c.retireAt = null; c.retireKind = "";
-    let crashP = errorProb(c.d, this.m) * this.D * t.crash_share_of_errors * (this.wx ? wetRisk(c.compound, this.wet) : 1);
+    let crashP = errorProb(c.d, this.m) * this.D * c.riskMul * t.crash_share_of_errors * (this.wx ? wetRisk(c.compound, this.wet) : 1);
     if (c.lap === 0) crashP *= t.first_lap_crash_factor;
     if (this.scLapsLeft === 0 && this.rng.random() < crashP) c.retireKind = "crash";
     else if (this.rng.random() < 1 - Math.pow(c.d.team.reliability, 1 / t.laps)) c.retireKind = "mechanical";

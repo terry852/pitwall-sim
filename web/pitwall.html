@@ -330,6 +330,22 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .sth{font-weight:600;font-size:13px;margin:10px 0 4px}
 #dBody{display:flex;flex-direction:column;gap:10px}
 #dBody p{margin:0}
+.su{display:grid;grid-template-columns:minmax(0,1fr) 40px 34px 40px;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--line)}
+.su b{font-weight:600;color:var(--text);font-size:14px}
+.su small{display:block;color:var(--mute);font-size:12px;line-height:1.45}
+.su button{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--text);font-size:18px}
+.su button:disabled{opacity:.35}
+.su .v{text-align:center;font-weight:600;font-size:16px;color:var(--text);font-variant-numeric:tabular-nums}
+.su .v.ch{color:var(--acc)}
+.runs{display:flex;flex-direction:column;gap:8px}
+.run{background:var(--soft);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.55;color:var(--mute)}
+.run b{color:var(--text);font-weight:600}
+.run .q{color:var(--text);font-size:13px}
+.run .g{color:var(--green)} .run .r{color:var(--red)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.two button,.pbtn{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--text);font-size:13px;padding:6px 8px;line-height:1.3}
+.two button:disabled{opacity:.4}
+.two button small{display:block;color:var(--mute);font-size:11px}
 #res .trow{grid-template-columns:22px 4px 44px minmax(0,1fr) 40px}
 </style>
 <div id="veil"><div id="dlg" class="panel">
@@ -358,6 +374,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 
 <script>/*__ENGINE__*/</script>
 <script>/*__ENGINEER__*/</script>
+<script>/*__SETUP__*/</script>
 <script>
 const WORLD_RAW = /*__WORLD__*/null;
 const TEAM = {Aurora:'#FF8A1F',Vortex:'#3B82F6',Helix:'#10B981',Kestrel:'#E11D48',Meridian:'#A855F7',Titan:'#EAB308',Nova:'#06B6D4',Orion:'#F472B6',Falcon:'#94A3B8',Zenith:'#84CC16',Cobalt:'#6366F1'};
@@ -919,7 +936,7 @@ const store = {       // this browser only: good enough for a prototype, and it 
 };
 const freshSeason = () => ({ v: 1, seed: (Date.now() % 900000) + 1000, round: 0, rain: 'real', results: [], drv: {}, team: {} });
 let season = store.load() || freshSeason();
-let view = 'paddock';      // paddock | results | final
+let view = 'paddock';      // practice | paddock | results | final
 
 function table(points, key, top) {
   const rows = Object.entries(points).sort((a, b) => b[1] - a[1]);
@@ -947,6 +964,109 @@ function trackCard(t) {
     + `<div style="display:flex;flex-direction:column;gap:5px"><div class="sth" style="margin:4px 0 0">賽道着重</div>${bar('低速彎', t.weights.low_speed)}${bar('高速彎', t.weights.high_speed)}${bar('直路', t.weights.straight)}${bar('出彎牽引', t.weights.traction)}</div>`
     + `<p style="line-height:1.6">${myTeam} 架車喺呢條賽道預計排第 <b style="color:var(--text)">${here}</b> 快（全年平均第 ${avg}）。${here < avg ? '呢站啱你架車，要把握。' : here > avg ? '呢站唔啱你架車，目標係減少損失。' : ''}</p>`;
 }
+
+// ---- practice and car set-up (before qualifying) ----------------------
+const SU = PitwallSetup;
+const SU_TEXT = {
+  fw: ['前翼', '加：車頭下壓力多，入彎利啲；太多車尾會鬆。減：車尾穩，但推頭。'],
+  rw: ['後翼', '加：高速彎穩、下壓力多；直路慢。減：直路快，高速彎車尾唔穩。'],
+  rh: ['車身高度', '減：地效下壓力多；太低會擦地彈跳，滿油同顛簸賽道更易擦。加：安全，但蝕下壓力。'],
+  stiff: ['懸掛硬度', '加：反應快、撐得住低車身；過路肩差、輪胎易熱。減：慢彎同路肩好，但車身搖。'],
+  camber: ['外傾角同前束', '加：彎中抓地多；蝕胎快，煞車同出彎差。減：輪胎耐用，彎中抓地少。'],
+  bb: ['煞車平衡', '加（向前）：煞車時車尾穩；易鎖前輪、推頭。減（向後）：入彎利，車尾易甩。'],
+  diff: ['差速器', '加（鎖多啲）：出彎牽引好；入彎推頭。減：入彎易轉，出彎內輪空轉。'],
+  press: ['胎壓', '1 = 賽會下限。加：輪胎冇咁易過熱、耐用；抓地少。減：抓地多，熱天易過熱。'],
+};
+const SEC_NAME = { low_speed: '慢彎', high_speed: '快彎', straight: '直路', traction: '出彎' };
+const RUNS_PER_CAR = 6;
+let wk = null, suSel = mine[0], suHelp = false;
+function openWeekend(t, seed) {
+  wk = { t, seed, cars: {} };
+  const S = world.model.ref_lap_s ? t.base_lap_s / world.model.ref_lap_s : 1;
+  for (const code of mine) {
+    const d = world.drivers.find((x) => x.code === code);
+    const cond = SU.weekend(t, seed, d.team.name);
+    const base = SU.baseline(t, cond, d, seed);
+    const pace = t.base_lap_s + S * (PitwallEngine.carDelta(d.team, t) + (world.model.driver_pace_ref - d.pace) * world.model.driver_pace_s_per_point);
+    wk.cars[code] = { d, cond, base, setup: { ...base }, runs: [], left: RUNS_PER_CAR, pace, S, rng: new PitwallEngine.RNG((seed * 7919 + d.num) >>> 0) };
+  }
+  suSel = mine[0];
+}
+const lapStr = (x) => `${Math.floor(x / 60)}:${(x % 60).toFixed(3).padStart(6, '0')}`;
+const tempWord = (x) => x > 0.55 ? '過熱' : x > 0.25 ? '偏熱' : x < -0.3 ? '偏凍' : '正常';
+function engineerRead(r, k) {
+  const out = [];
+  if (r.strikes >= 3) out.push(`底板擦地 ${r.strikes} 次：車身太低或者彈簧太軟。`);
+  if (tempWord(r.frontTemp) !== '正常' && r.frontTemp > r.rearTemp + 0.15) out.push(`前胎${tempWord(r.frontTemp)}：推頭，或者胎壓太低。`);
+  if (tempWord(r.rearTemp) !== '正常' && r.rearTemp > r.frontTemp + 0.15) out.push(`後胎${tempWord(r.rearTemp)}：車尾滑，或者胎壓太低。`);
+  const prev = k.runs.find((x) => x !== r && x.program === r.program);
+  if (prev) {
+    const d = r.lap - prev.lap;
+    out.push(`比上一次${r.program === 'short' ? '短途' : '長途'}${Math.abs(d) < 0.05 ? '差唔多' : d < 0 ? `快 ${(-d).toFixed(2)} 秒` : `慢 ${d.toFixed(2)} 秒`}（車手每圈本身有約 0.1 秒上落）。`);
+  }
+  return out.join(' ');
+}
+function showPractice() {
+  view = 'practice';
+  const t = wk.t, k = wk.cars[suSel], c = k.cond;
+  $('dTitle').textContent = t.name;
+  $('dRound').textContent = `第 ${season.round + 1} 站 · 練習賽`;
+  const wind = c.wind > 0.25 ? '大直路逆風' : c.wind < -0.25 ? '大直路順風' : '風細';
+  const heat = c.heat > 0.7 ? '好熱' : c.heat > 0.45 ? '暖' : '涼';
+  const bump = c.bumps > 0.7 ? '好顛簸、路肩高' : c.bumps > 0.45 ? '有啲顛簸' : '平滑';
+  const best = { short: Math.min(...k.runs.filter((r) => r.program === 'short').map((r) => r.lap)), long: Math.min(...k.runs.filter((r) => r.program === 'long').map((r) => r.lap)) };
+  const rows = SU.SETUP_KEYS.map((key) => {
+    const v = k.setup[key], ch = v !== k.base[key];
+    return `<div class="su"><span><b>${SU_TEXT[key][0]}</b>${suHelp ? `<small>${SU_TEXT[key][1]}</small>` : ''}</span>`
+      + `<button data-su="${key}" data-d="-1" ${v <= SU.CLICK_MIN ? 'disabled' : ''} aria-label="${SU_TEXT[key][0]}減一格">−</button><span class="v${ch ? ' ch' : ''}">${v}</span>`
+      + `<button data-su="${key}" data-d="1" ${v >= SU.CLICK_MAX ? 'disabled' : ''} aria-label="${SU_TEXT[key][0]}加一格">+</button></div>`;
+  }).join('');
+  const runs = k.runs.map((r, i) => {
+    const n = k.runs.length - i, isBest = r.lap === best[r.program];
+    const secs = SU.SECTORS.map((s) => `${SEC_NAME[s]} ${r.sectors[s].toFixed(2)}`).join(' · ');
+    return `<div class="run"><b>第 ${n} 次 · ${r.program === 'short' ? '短途（低油）' : '長途（重油）'}　${lapStr(r.lap)}</b>${isBest && k.runs.filter((x) => x.program === r.program).length > 1 ? ' <span class="g">呢類最快</span>' : ''}<br>`
+      + `${secs}<br>極速 ${r.topSpeed} km/h · 擦地 ${r.strikes} 次 · 前胎${tempWord(r.frontTemp)} · 後胎${tempWord(r.rearTemp)}${r.deg === null ? '' : ` · 輪胎每圈慢 ${r.deg.toFixed(3)} 秒`}<br>`
+      + `<span class="q">${suSel}：「${esc(r.feedback)}」</span><br>工程師：${esc(r.read || '數據正常。')}<br>`
+      + `<button class="more" style="padding:4px 0" data-back="${i}">用返呢次嘅設定（${SU.SETUP_KEYS.map((key) => r.setup[key]).join('-')}）</button></div>`;
+  }).join('');
+  $('dBody').innerHTML = `<p class="note">${esc(t.note || '')}</p>`
+    + `<p style="line-height:1.6">今個週末：<b style="color:var(--text)">${heat}</b>、<b style="color:var(--text)">${wind}</b>；路面<b style="color:var(--text)">${bump}</b>。</p>`
+    + `<div class="seg" id="suWho" style="grid-template-columns:repeat(${mine.length},minmax(0,1fr))">${mine.map((code) => `<button data-code="${code}" class="${code === suSel ? 'on' : ''}">${code} ${NAMES[code] || ''} · 剩 ${wk.cars[code].left} 次</button>`).join('')}</div>`
+    + `<div>${rows}</div>`
+    + `<button class="more" id="suHelpBtn">${suHelp ? '收埋全部說明 ▴' : '顯示全部說明（每項加減嘅好處壞處） ▾'}</button>`
+    + `<div class="two"><button data-run="short" ${k.left ? '' : 'disabled'}>短途試車<small>低油，睇排位速度</small></button><button data-run="long" ${k.left ? '' : 'disabled'}>長途試車<small>重油，睇正賽節奏同輪胎</small></button></div>`
+    + `<div class="two"><button data-act="base">返回工程師起步設定</button><button data-act="mate">抄隊友而家嘅設定</button></div>`
+    + `<p class="note">每架車有 ${RUNS_PER_CAR} 次試車。最佳設定冇人知，每條賽道、每個週末、每個車手都唔同：靠圈速、數據同車手嘅說話去搵。車手嘅說話唔係次次準。排位之後設定就鎖死（parc fermé），排位同正賽用同一套。唔試車都得，會用工程師嘅起步設定，水平同一般車隊相若。</p>`
+    + (runs ? `<div class="runs">${runs}</div>` : '');
+  $('res').hidden = true;
+  $('rainPick').hidden = true; $('howto').hidden = true; $('resetSeason').hidden = true;
+  $('go').textContent = '鎖定設定，去排位';
+  $('veil').hidden = false;
+}
+$('dBody').addEventListener('click', (e) => {
+  if (view !== 'practice') return;
+  const b = e.target.closest('button');
+  if (!b) return;
+  const k = wk.cars[suSel];
+  if (b.dataset.su) k.setup[b.dataset.su] = Math.max(SU.CLICK_MIN, Math.min(SU.CLICK_MAX, k.setup[b.dataset.su] + (+b.dataset.d)));
+  else if (b.dataset.code) suSel = b.dataset.code;
+  else if (b.id === 'suHelpBtn') suHelp = !suHelp;
+  else if (b.dataset.run && k.left > 0) {
+    const r = SU.practiceRun(k.setup, b.dataset.run, wk.t, k.cond, k.d, k.pace, k.rng, k.S);
+    k.left--;
+    r.read = engineerRead(r, k);
+    k.runs.unshift(r);
+  } else if (b.dataset.back) k.setup = { ...k.runs[+b.dataset.back].setup };
+  else if (b.dataset.act === 'base') k.setup = { ...k.base };
+  else if (b.dataset.act === 'mate') { const o = mine.find((x) => x !== suSel); if (o) k.setup = { ...wk.cars[o].setup }; }
+  else return;
+  showPractice();
+});
+function setupEffects() {
+  const fx = {};
+  for (const code of mine) { const k = wk.cars[code]; fx[code] = SU.effect(k.setup, wk.t, k.cond, k.d, wk.seed, world.model.team_race_sigma_s); }
+  return fx;
+}
 function showPaddock() {
   view = 'paddock';
   const t = race.t;
@@ -957,6 +1077,7 @@ function showPaddock() {
   const wx = snap.wet > 0.2 ? '濕地起步' : snap.forecast.some((f) => f.kind === 'coming' && f.prob >= 0.3) ? '預報賽事期間可能落雨' : '暫時未見有雨';
   $('dBody').innerHTML = trackCard(t)
     + `<p style="line-height:1.6">排位結果：<b style="color:var(--text)">${g}</b>。<br>今日輪胎損耗比呢條賽道平時<b style="color:var(--text)">${sev > 1.12 ? '高' : sev < 0.9 ? '低' : '差唔多'}</b>；天氣：<b style="color:var(--text)">${wx}</b>。</p>`
+    + `<p class="note">設定已經鎖死（parc fermé）。排位名次已經反映你嘅設定；正賽嘅輪胎損耗同穩定性都會受影響。</p>`
     + (season.round > 0 ? `<details><summary style="cursor:pointer;color:var(--acc)">積分榜（${season.round} 站後）</summary>${standings(0)}</details>` : '');
   $('res').hidden = true;
   $('rainPick').hidden = false; $('howto').hidden = false; $('resetSeason').hidden = season.round === 0;
@@ -988,6 +1109,11 @@ function showResults() {
   $('dBody').innerHTML = `<p style="line-height:1.6">冠軍：<b style="color:var(--text)">${res[0].code}</b>（${res[0].team}）。<br>你嘅車手：<b style="color:var(--text)">${m}</b>。</p>`
     + (res.some((r) => mine.includes(r.code) && !r.twoCompounds) ? '<p class="warn">你有車手冇用到兩種輪胎，現實會被取消資格。</p>' : '')
     + `<details><summary style="cursor:pointer;color:var(--acc)">積分榜（${season.round} 站後）</summary>${standings(0)}</details>`;
+  if (fxNow) {
+    const word = (x) => Math.abs(x) < 0.04 ? '同一般車隊差唔多' : x < 0 ? `比一般車隊每圈快約 ${(-x).toFixed(2)} 秒` : `比一般車隊每圈慢約 ${x.toFixed(2)} 秒`;
+    $('dBody').innerHTML += `<p class="note" style="line-height:1.6"><b style="color:var(--text)">賽後設定分析</b>（賽後先計得出）<br>`
+      + mine.map((code) => { const f = fxNow[code], S = wk.cars[code].S; return `${code}：排位${word(f.quali_s * S)}；正賽${word(f.race_s * S)}；輪胎損耗 ${f.wear > 1.03 ? '多 ' + Math.round((f.wear - 1) * 100) + '%' : f.wear < 0.97 ? '少 ' + Math.round((1 - f.wear) * 100) + '%' : '正常'}`; }).join('<br>') + `</p>`;
+  }
   $('res').hidden = false;
   $('res').innerHTML = res.map((r) => {
     const g = r.dnf ? '退賽' : r.pos === 1 ? clockFmt(r.time) : r.lapsDown > 0 ? '+' + r.lapsDown + ' 圈' : '+' + r.gapS.toFixed(1);
@@ -1039,12 +1165,15 @@ function frame(t) {
   tvTick(t);
   requestAnimationFrame(frame);
 }
-function newRace(fixed, trackIndex) {
+function newRace(fixed, trackIndex, fx) {
   const round = Math.min(season.round, TRACKS.length - 1);
   const t = TRACKS[trackIndex === undefined ? round : trackIndex];
   const seed = fixed || season.seed * 10 + round;
   world.model.weather.rain_factor = season.rain === 'demo' ? 3 : 1;
-  race = new PitwallEngine.Race(world, seed, 0.1, t);
+  if (!fx) openWeekend(t, seed);
+  raceArgs = [fixed, trackIndex];
+  fxNow = fx || null;
+  race = new PitwallEngine.Race(world, seed, 0.1, t, fx);
   $('lineBg').setAttribute('d', t.path); line.setAttribute('d', t.path);
   LEN = line.getTotalLength();
   $('hTitle').textContent = `${t.name} · 第 ${round + 1} 站`;
@@ -1054,8 +1183,9 @@ function newRace(fixed, trackIndex) {
   $('seed').textContent = ' 賽季編號 ' + season.seed + '。';
   makeDots();
   drawAll(true);
-  showPaddock();
+  if (fx) showPaddock(); else showPractice();
 }
+let raceArgs = [], fxNow = null;
 
 // ---- controls --------------------------------------------------------
 $('speed').addEventListener('click', (e) => {
@@ -1130,6 +1260,7 @@ $('rainMode').addEventListener('click', (e) => {
   newRace();
 });
 $('go').addEventListener('click', () => {
+  if (view === 'practice') { newRace(raceArgs[0], raceArgs[1], setupEffects()); return; }
   if (view === 'results') {
     if (season.round >= TRACKS.length) showFinal(); else newRace();
     return;
@@ -1151,7 +1282,7 @@ document.addEventListener('keydown', (e) => { if (e.code === 'Space' && started 
 
 Object.assign(world.model, WORLD_RAW.season_model || {});      // a season on real circuits needs less dice (see web/check_season.py)
 if (season.round >= TRACKS.length) { newRace(); showFinal(); } else newRace();
-window.__pw = { get race() { return race; }, get snap() { return snap; }, get season() { return season; }, newRace };
+window.__pw = { get race() { return race; }, get snap() { return snap; }, get season() { return season; }, newRace, showResults };
 requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(frame); });
 </script>
 </body>
