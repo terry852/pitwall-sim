@@ -206,7 +206,7 @@
       }
       return nowCost;
     };
-    const msg = (from, kind, text, rec, choices) => { mark(kind); return { code, from, kind, text, rec, choices, lap }; };
+    const msg = (from, kind, text, rec, choices) => { mark(kind); mem.lastAt = lap; return { code, from, kind, text, rec, choices, lap }; };
     const md = (k) => modes[k];
     const pct = (x) => Math.round(Math.abs(x - 1) * 100);
     // every choice says what it gains and what it risks
@@ -242,6 +242,10 @@
     const prev = mem.around || {};
     if (event !== "wx") mem.around = { a: c.aheadCode, aStops: ahead ? ahead.stops : 0, ga: gA, b: c.behindCode, bStops: behind ? behind.stops : 0, gb: gB };
 
+    // gaps lap by lap, for the routine reports
+    mem.hist = mem.hist || [];
+    if (!event && (!mem.hist.length || mem.hist[mem.hist.length - 1].lap !== lap)) { mem.hist.push({ lap, a: c.aheadCode, ga: gA, b: c.behindCode, gb: gB }); if (mem.hist.length > 6) mem.hist.shift(); }
+
     // --- safety car ---------------------------------------------------
     if (event === "sc") {
       if (left < m.sc_stop_min_laps_left || race.wet > 0.12 || race.isWetTyre(c.compound)) return null;
@@ -253,6 +257,15 @@
       return msg("driver", "sc", "安全車！入唔入站？",
         `建議留喺賽道。套胎先跑咗 ${c.tyreAge} 圈，入站會失位，唔抵。`,
         [ch("留喺賽道", ["stay"], `保住位置；套胎先 ${c.tyreAge} 圈，仲好新`, "如果好多對手入站，佢哋重開後有新胎優勢"), pitChoice(pitK)]);
+    }
+    // --- after the start: where we are and what the plan is -----------------
+    if (!event && lap >= 1 && lap <= 3 && !mem.startDone && race.scLapsLeft <= 0) {
+      mem.startDone = true;
+      const pos = race.runningOrder().indexOf(c) + 1, d = c.grid - pos;
+      const m0 = msg("eng", "start", `起步後 P${pos}（${d > 0 ? `升咗 ${d} 位` : d < 0 ? `跌咗 ${-d} 位` : "守住起步位置"}）。${TN[c.compound]}起步，計劃：${future.length ? describe(future, c) : "唔入站"}。`,
+        "頭幾圈車陣好密，留意前後車嘅差距。", [keep("知道", "按計劃行", "冇")]);
+      m0.keep = 1;
+      return m0;
     }
     if (race.scLapsLeft > 0 || (lap < 2 && event !== "wx")) return null;
 
@@ -449,6 +462,41 @@
     if ((gA === null || gA > 7) && (gB === null || gB > 9) && c.mode === "standard" && left > 8 && lap > 5 && !cool("clear", 14)) {
       return msg("eng", "clear", "前後都冇車。", "可以保胎延長呢套胎，或者推進拉開差距預備入站。",
         [keep("照舊", "車手自己會收油保胎", "冇特別著數"), modeCh("conserve"), modeCh("push")]);
+    }
+
+    // --- routine report: nothing urgent, but the pit wall keeps talking ------
+    if (lap >= 3 && left > 3 && (mem.lastAt === undefined || lap - mem.lastAt >= 4)) {
+      const h = mem.hist.find((x) => x.lap === lap - 3);
+      const trend = (now, was, same) => (same && now !== null && was !== null && was !== undefined) ? (was - now) / 3 : null;
+      const parts = [];
+      let catching = false, caught = false;
+      if (ahead && gA !== null) {
+        const r = trend(gA, h && h.ga, h && h.a === c.aheadCode);
+        let t = `前車 ${ahead.d.code} ${gA.toFixed(1)} 秒`;
+        if (r !== null) {
+          if (r > 0.05) { const n = Math.ceil(gA / r); t += `，近三圈每圈追近 ${r.toFixed(2)} 秒` + (n <= left ? `，照咁約 ${n} 圈後追到` : "，照咁到完場都追唔到"); catching = n <= left; }
+          else if (r < -0.05) t += `，近三圈每圈拉遠 ${(-r).toFixed(2)} 秒`;
+          else t += "，差距冇變";
+        }
+        parts.push(t);
+      } else parts.push("前面冇車");
+      if (behind && gB !== null) {
+        const r = trend(gB, h && h.gb, h && h.b === c.behindCode);
+        let t = `後車 ${behind.d.code} ${gB.toFixed(1)} 秒`;
+        if (r !== null) {
+          if (r > 0.05) { const n = Math.ceil(gB / r); t += `，每圈追近 ${r.toFixed(2)} 秒` + (n <= left ? `，約 ${n} 圈後到你車尾` : ""); caught = n <= left; }
+          else if (r < -0.05) t += `，每圈拉開 ${(-r).toFixed(2)} 秒`;
+          else t += "，差距冇變";
+        }
+        parts.push(t);
+      }
+      const tyre = `${TN[c.compound]}已跑 ${c.tyreAge} 圈` + (toCliff > 0 ? `，預計仲有約 ${Math.floor(toCliff)} 圈先急跌` : "，已經過咗極限") + (nextStop ? `；計劃${describe([nextStop], c)}` : "；計劃跑到完");
+      const opts = [keep("照舊", "唔改跑法，按計劃行", catching || caught ? "差距會照而家嘅趨勢變" : "冇明顯壞處")];
+      if (c.mode !== "push" && c.mode !== "attack") opts.push(modeCh("push", 3, caught ? "推進三圈守位" : "推進三圈"));
+      if (c.mode !== "conserve") opts.push(modeCh("conserve"));
+      const m2 = msg("eng", "status", parts.join("；") + "。" + tyre + "。", "例行報告，唔使即刻決定。", opts);
+      m2.keep = 2;
+      return m2;
     }
     return null;
   }

@@ -683,8 +683,9 @@ function radioTick() {
     advLap[code] = rc.lap;
     const me = mem[code];
     if (me.revertAt && rc.lap >= me.revertAt) { me.revertAt = null; race.setMode(code, 'standard'); }
-    if (inbox[code] && (rc.lap > inbox[code].lap || rc.dnf || rc.finished)) delete inbox[code];
-    if (!inbox[code]) post(PitwallEngineer.advise(race, code, me));
+    const nm = PitwallEngineer.advise(race, code, me);   // asked every lap: a routine report gives way to anything new
+    if (inbox[code] && (nm || rc.lap > inbox[code].lap + (inbox[code].keep || 0) || rc.dnf || rc.finished)) delete inbox[code];
+    post(nm);
   }
   scPrev = sc;
 }
@@ -708,7 +709,7 @@ function drawInbox() {
       + (m.noRec ? `<div class="rr" style="color:#FF8A8A">呢個工程師計唔到，冇建議。由你決定。</div>` : '')
       + `<div class="rb">${m.choices.map((ch, i) => `<div class="chc"><button class="${i === 0 && !m.noRec ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`
         + `<div class="pc"><span class="pro"><b>好處</b>${esc(ch.pro || '')}</span><span class="con"><b>壞處</b>${esc(ch.con || '')}</span></div></div>`).join('')}</div></div>`;
-  }).join('') : `<div class="note">暫時冇嘢要你決定。車手有嘢問、工程師有建議（入站時機、undercut、安全車、隊令）會喺呢度出現，橙色掣係工程師嘅建議。</div>`;
+  }).join('') : `<div class="note">暫時冇嘢要你決定。工程師每隔幾圈會報告前後車差距同輪胎狀況；車手有嘢問、有入站時機、undercut、安全車、隊令呢類決定，都會喺呢度出現。橙色掣係工程師嘅建議。</div>`;
 }
 
 // ---- gap chart -------------------------------------------------------
