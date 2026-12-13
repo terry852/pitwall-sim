@@ -29,7 +29,7 @@
     for (let i = race.lapLog.length - 1; i >= 0; i--) {
       const r = race.lapLog[i], code = r[0];
       if (!need[code] || r[7] || r[8] || r[10] || r[2] < 2 || !T.cost[r[4]]) continue;
-      const fuel = Math.max(0, tr.fuel_start_kg - tr.fuel_burn_kg_per_lap * (r[2] - 1)) * tr.fuel_effect_s_per_kg;
+      const fuel = Math.max(0, tr.fuel_start_kg - tr.fuel_burn_kg_per_lap * (r[2] - 1)) * tr.fuel_effect_s_per_kg * (race.S || 1);
       (sums[code] = sums[code] || []).push(r[3] - inc(T, r[4], r[5]) - fuel);
       need[code]--;
     }

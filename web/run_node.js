@@ -1,14 +1,18 @@
 // Run headless races with the browser engine and print them as JSON lines
 // (one race per line) for web/check_parity.py.
-//   node web/run_node.js <world.json> <races> [first seed] [dt]
+//   node web/run_node.js <world.json> <races> [first seed] [dt] [season]
 const fs = require("fs");
 const { Race, makeWorld } = require("./engine.js");
-const world = makeWorld(JSON.parse(fs.readFileSync(process.argv[2], "utf8")));
+const raw = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+// 6th argument "season": race round the season's circuits in turn, with the season's model settings
+const season = process.argv[6] === "season";
+if (season) Object.assign(raw.model, raw.season_model || {});
+const world = makeWorld(raw);
 const n = parseInt(process.argv[3] || "24", 10);
 const first = parseInt(process.argv[4] || "1", 10);
 const dt = parseFloat(process.argv[5] || "0.5");
 for (let s = first; s < first + n; s++) {
-  const race = new Race(world, s, dt);
+  const race = new Race(world, s, dt, season ? world.tracks[(s - first) % world.tracks.length] : undefined);
   race.run();
   const order = race.runningOrder();
   const winner = order[0];
