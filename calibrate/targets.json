@@ -1,13 +1,447 @@
 {
-  "f1db": {
-    "source": "F1DB 2024 race results (24 races)",
-    "pit_stops_per_finisher": 1.82,
-    "retirements_per_race": 2,
-    "median_winning_margin_s": 6.6,
-    "top_driver_win_share": 0.38,
-    "median_pit_lane_time_s": 23.6,
-    "sum_abs_grid_to_finish_change_per_race": 43.4,
-    "_not_comparable": "sum_abs_grid_to_finish_change_per_race is net position change, not on-track passes; pit lane time varies by circuit."
+ "f1db": {
+  "source": "F1DB 2024 race results (24 races)",
+  "pit_stops_per_finisher": 1.82,
+  "retirements_per_race": 2,
+  "median_winning_margin_s": 6.6,
+  "top_driver_win_share": 0.38,
+  "median_pit_lane_time_s": 23.6,
+  "sum_abs_grid_to_finish_change_per_race": 43.4,
+  "_not_comparable": "sum_abs_grid_to_finish_change_per_race is net position change, not on-track passes; pit lane time varies by circuit."
+ },
+ "lap_data": {
+  "source": "TracingInsights lap data + race results, seasons 2024, 2025, 2026",
+  "pooled": {
+   "races": 71,
+   "dry_races": 63,
+   "laps_used": 58716,
+   "trend_s_per_lap": -0.05728275917084412,
+   "deg_S_s_per_lap": 0.05704158077530368,
+   "deg_M_s_per_lap": 0.04723122277082626,
+   "deg_H_s_per_lap": 0.03837511272059286,
+   "offset_S_s": -0.21633616158282756,
+   "offset_H_s": 0.07040157173085079,
+   "lap_sigma_s": 0.5108287140811794,
+   "lap_sigma_low_s": 0.38108406228001823,
+   "lap_sigma_high_s": 0.6607579162813562,
+   "big_loss_per_100_laps": 7.897045435736159,
+   "loss_tail_per_100_laps": {
+    "0.5s": 17.81676735909956,
+    "1.1s": 7.897045435736159,
+    "1.8s": 3.36174791028718,
+    "2.7s": 1.3341057684349913
+   },
+   "team_profile_s": [
+    0.0,
+    0.235,
+    0.375,
+    0.491,
+    1.044,
+    1.267,
+    1.363,
+    1.525,
+    1.595,
+    2.0,
+    2.171
+   ],
+   "team_spread_s": 2.1714777473533835,
+   "team_race_sd_s": 0.30670168600761333,
+   "mate_gap_mean_s": 0.2229977777258242,
+   "driver_race_sd_s": 0.24877298748464008,
+   "pit_loss_s": {
+    "median": 22.90900000000002,
+    "per_race_low": 19.938250000000004,
+    "per_race_high": 27.692349999999987,
+    "n": 1377
+   },
+   "strategy": {
+    "races": 57,
+    "stops_mean": 1.572674418604651,
+    "share_1_stop": 0.48352713178294576,
+    "share_2_stop": 0.43507751937984496,
+    "share_3plus": 0.07073643410852713,
+    "stops_race_sd": 0.4810647042065576,
+    "races_mostly_one_stop": 0.45614035087719296,
+    "races_mostly_two_plus": 0.3508771929824561,
+    "stint_median_S": 15.0,
+    "stint_p90_S": 26.53448275862069,
+    "start_share_S": 0.22015655577299412,
+    "stint_median_M": 19.267605633802816,
+    "stint_p90_M": 31.01470588235294,
+    "start_share_M": 0.6428571428571429,
+    "stint_median_H": 25.741935483870968,
+    "stint_p90_H": 42.0,
+    "start_share_H": 0.136986301369863
+   },
+   "neutral": {
+    "sc_race_share": 0.4647887323943662,
+    "vsc_race_share": 0.4647887323943662,
+    "red_flag_share": 0.09859154929577464,
+    "sc_laps_per_race": 2.971830985915493,
+    "sc_periods_per_race": 0.5915492957746479,
+    "sc_laps_per_period": 5.023809523809524
+   },
+   "safety_car": {
+    "lap_factor": 1.4823188633418578,
+    "p10_gap_before_s": 40.014857419303304,
+    "p10_gap_after_s": 4.1394311210264805,
+    "stop_loss_s": 13.95620632820301,
+    "stop_share": 0.13521288837744533,
+    "periods_measured": 17
+   },
+   "retire": {
+    "per_race": 2.591549295774648,
+    "per_start": 0.12698412698412698
+   },
+   "passes": {
+    "mean": 30.365079365079364,
+    "median": 28.0,
+    "low": 12.2,
+    "high": 44.0
+   },
+   "lap1": {
+    "mean_abs_change": 1.5045742434904996
+   },
+   "finish": {
+    "win_margin_median": 5.832,
+    "p5_gap_median": 29.689,
+    "lead_lap_finishers": 12.450704225352112,
+    "classified": 17.91549295774648,
+    "lead_lap_share": 0.6949685534591195
+   },
+   "wins": {
+    "top_driver_win_share": 0.38103864734299514,
+    "top_team_win_share": 0.5078502415458938,
+    "distinct_winners": 5.753623188405797,
+    "top_driver_by_season": [
+     0.375,
+     0.333,
+     0.435
+    ]
+   }
   },
-  "missing": "Tyre deg per compound, lap-time scatter, team pace spread and safety-car share need lap data: run calibrate/fastf1_compare.py."
+  "seasons": {
+   "2024": {
+    "races": 24,
+    "dry_races": 21,
+    "laps_used": 19852,
+    "trend_s_per_lap": -0.06082792339514063,
+    "deg_S_s_per_lap": 0.0754690139236409,
+    "deg_M_s_per_lap": 0.04774976582121895,
+    "deg_H_s_per_lap": 0.04422882972032843,
+    "offset_S_s": -0.18785571816945,
+    "offset_H_s": 0.06755143466961425,
+    "lap_sigma_s": 0.5067689414154193,
+    "lap_sigma_low_s": 0.39056422896763254,
+    "lap_sigma_high_s": 0.6462800379980574,
+    "big_loss_per_100_laps": 7.3500588004704035,
+    "loss_tail_per_100_laps": {
+     "0.5s": 17.498039984319874,
+     "1.1s": 7.3500588004704035,
+     "1.8s": 2.993923951391611,
+     "2.7s": 1.2250098000784007
+    },
+    "team_profile_s": [
+     0.0,
+     0.042,
+     0.11,
+     0.247,
+     0.732,
+     1.114,
+     1.234,
+     1.282,
+     1.31,
+     1.368,
+     1.552
+    ],
+    "team_spread_s": 1.5519254994789087,
+    "team_race_sd_s": 0.3019919294445923,
+    "mate_gap_mean_s": 0.20030139956932516,
+    "driver_race_sd_s": 0.23874431174377103,
+    "pit_loss_s": {
+     "median": 23.00800000000001,
+     "per_race_low": 20.22399999999999,
+     "per_race_high": 27.924999999999983,
+     "n": 527
+    },
+    "strategy": {
+     "races": 19,
+     "stops_mean": 1.6085714285714285,
+     "share_1_stop": 0.46285714285714286,
+     "share_2_stop": 0.4742857142857143,
+     "share_3plus": 0.06285714285714286,
+     "stops_race_sd": 0.4126803239728719,
+     "races_mostly_one_stop": 0.42105263157894735,
+     "races_mostly_two_plus": 0.3684210526315789,
+     "stint_median_S": 12.0,
+     "stint_p90_S": 20.0,
+     "start_share_S": 0.17142857142857143,
+     "stint_median_M": 17.661971830985912,
+     "stint_p90_M": 29.0,
+     "start_share_M": 0.7028571428571428,
+     "stint_median_H": 24.735849056603776,
+     "stint_p90_H": 40.283193277310936,
+     "start_share_H": 0.12571428571428572
+    },
+    "neutral": {
+     "sc_race_share": 0.375,
+     "vsc_race_share": 0.3333333333333333,
+     "red_flag_share": 0.125,
+     "sc_laps_per_race": 2.375,
+     "sc_periods_per_race": 0.5,
+     "sc_laps_per_period": 4.75
+    },
+    "safety_car": {
+     "lap_factor": 1.4921524774131256,
+     "p10_gap_before_s": 40.014857419303304,
+     "p10_gap_after_s": 3.407102542330699,
+     "stop_loss_s": 13.441008412395533,
+     "stop_share": 0.09556313993174062,
+     "periods_measured": 5
+    },
+    "retire": {
+     "per_race": 1.8333333333333333,
+     "per_start": 0.09243697478991597
+    },
+    "passes": {
+     "mean": 27.952380952380953,
+     "median": 28.0,
+     "low": 16.0,
+     "high": 38.0
+    },
+    "lap1": {
+     "mean_abs_change": 1.3362068965517242
+    },
+    "finish": {
+     "win_margin_median": 6.5915,
+     "p5_gap_median": 29.938499999999998,
+     "lead_lap_finishers": 12.166666666666666,
+     "classified": 18.0,
+     "lead_lap_share": 0.6759259259259259
+    },
+    "wins": {
+     "top_driver_win_share": 0.375,
+     "top_team_win_share": 0.375,
+     "distinct_winners": 7.0,
+     "top_driver_by_season": [
+      0.375
+     ]
+    }
+   },
+   "2025": {
+    "races": 24,
+    "dry_races": 21,
+    "laps_used": 19770,
+    "trend_s_per_lap": -0.05947475356157478,
+    "deg_S_s_per_lap": 0.07829340754270436,
+    "deg_M_s_per_lap": 0.051474212941010976,
+    "deg_H_s_per_lap": 0.03695434458439176,
+    "offset_S_s": -0.4164172428003953,
+    "offset_H_s": 0.14176059785713205,
+    "lap_sigma_s": 0.4706144959421206,
+    "lap_sigma_low_s": 0.366855661584805,
+    "lap_sigma_high_s": 0.6125454992848602,
+    "big_loss_per_100_laps": 7.011686143572621,
+    "loss_tail_per_100_laps": {
+     "0.5s": 16.606108219581657,
+     "1.1s": 7.011686143572621,
+     "1.8s": 2.808602572915644,
+     "2.7s": 1.0163998821565354
+    },
+    "team_profile_s": [
+     0.0,
+     0.488,
+     0.664,
+     0.717,
+     0.97,
+     1.168,
+     1.243,
+     1.311,
+     1.358,
+     1.495,
+     1.611
+    ],
+    "team_spread_s": 1.6106284282682746,
+    "team_race_sd_s": 0.271339629472083,
+    "mate_gap_mean_s": 0.24533138743085323,
+    "driver_race_sd_s": 0.21834019722420933,
+    "pit_loss_s": {
+     "median": 22.56750000000001,
+     "per_race_low": 19.736499999999992,
+     "per_race_high": 24.564999999999998,
+     "n": 470
+    },
+    "strategy": {
+     "races": 21,
+     "stops_mean": 1.5306666666666666,
+     "share_1_stop": 0.49333333333333335,
+     "share_2_stop": 0.4026666666666667,
+     "share_3plus": 0.07466666666666667,
+     "stops_race_sd": 0.5638199874462704,
+     "races_mostly_one_stop": 0.47619047619047616,
+     "races_mostly_two_plus": 0.38095238095238093,
+     "stint_median_S": 14.125,
+     "stint_p90_S": 25.0,
+     "start_share_S": 0.2,
+     "stint_median_M": 20.23739495798319,
+     "stint_p90_M": 31.027272727272727,
+     "start_share_M": 0.6,
+     "stint_median_H": 27.685714285714287,
+     "stint_p90_H": 43.34543610547667,
+     "start_share_H": 0.2
+    },
+    "neutral": {
+     "sc_race_share": 0.5416666666666666,
+     "vsc_race_share": 0.375,
+     "red_flag_share": 0.0,
+     "sc_laps_per_race": 3.5416666666666665,
+     "sc_periods_per_race": 0.7083333333333334,
+     "sc_laps_per_period": 5.0
+    },
+    "safety_car": {
+     "lap_factor": 1.4747510030682085,
+     "p10_gap_before_s": 41.016914402870114,
+     "p10_gap_after_s": 4.292696469776685,
+     "stop_loss_s": 12.725113222489675,
+     "stop_share": 0.14918032786885246,
+     "periods_measured": 7
+    },
+    "retire": {
+     "per_race": 2.125,
+     "per_start": 0.10714285714285714
+    },
+    "passes": {
+     "mean": 28.095238095238095,
+     "median": 27.0,
+     "low": 12.0,
+     "high": 44.0
+    },
+    "lap1": {
+     "mean_abs_change": 1.2
+    },
+    "finish": {
+     "win_margin_median": 5.7695,
+     "p5_gap_median": 33.085499999999996,
+     "lead_lap_finishers": 13.75,
+     "classified": 17.666666666666668,
+     "lead_lap_share": 0.7783018867924528
+    },
+    "wins": {
+     "top_driver_win_share": 0.3333333333333333,
+     "top_team_win_share": 0.5833333333333334,
+     "distinct_winners": 4.0,
+     "top_driver_by_season": [
+      0.333
+     ]
+    }
+   },
+   "2026": {
+    "races": 23,
+    "dry_races": 21,
+    "laps_used": 19012,
+    "trend_s_per_lap": -0.051969587652838115,
+    "deg_S_s_per_lap": 0.04535579618826845,
+    "deg_M_s_per_lap": 0.039846471229096646,
+    "deg_H_s_per_lap": 0.03429723016954661,
+    "offset_S_s": -0.23834955598567162,
+    "offset_H_s": -0.018217260752690565,
+    "lap_sigma_s": 0.5194928117009316,
+    "lap_sigma_low_s": 0.36255844831605005,
+    "lap_sigma_high_s": 0.6841372457655509,
+    "big_loss_per_100_laps": 9.347792882236138,
+    "loss_tail_per_100_laps": {
+     "0.5s": 18.761773840435822,
+     "1.1s": 9.347792882236138,
+     "1.8s": 4.251311033043124,
+     "2.7s": 1.7718038796395295
+    },
+    "team_profile_s": [
+     0.0,
+     0.169,
+     0.357,
+     0.508,
+     1.435,
+     1.524,
+     1.596,
+     1.966,
+     2.12,
+     3.158,
+     3.351
+    ],
+    "team_spread_s": 3.3506816652233073,
+    "team_race_sd_s": 0.34022362810376033,
+    "mate_gap_mean_s": 0.22337291861754954,
+    "driver_race_sd_s": 0.25615376353659625,
+    "pit_loss_s": {
+     "median": 23.244000000000014,
+     "per_race_low": 19.73994999999999,
+     "per_race_high": 27.881749999999986,
+     "n": 380
+    },
+    "strategy": {
+     "races": 17,
+     "stops_mean": 1.5830618892508144,
+     "share_1_stop": 0.495114006514658,
+     "share_2_stop": 0.42996742671009774,
+     "share_3plus": 0.0749185667752443,
+     "stops_race_sd": 0.43602222309298033,
+     "races_mostly_one_stop": 0.47058823529411764,
+     "races_mostly_two_plus": 0.29411764705882354,
+     "stint_median_S": 19.655172413793103,
+     "stint_p90_S": 30.110609243697482,
+     "start_share_S": 0.30132450331125826,
+     "stint_median_M": 19.358490566037734,
+     "stint_p90_M": 31.78846153846154,
+     "start_share_M": 0.6258278145695364,
+     "stint_median_H": 25.0,
+     "stint_p90_H": 42.0,
+     "start_share_H": 0.0728476821192053
+    },
+    "neutral": {
+     "sc_race_share": 0.4782608695652174,
+     "vsc_race_share": 0.6956521739130435,
+     "red_flag_share": 0.17391304347826086,
+     "sc_laps_per_race": 3.0,
+     "sc_periods_per_race": 0.5652173913043478,
+     "sc_laps_per_period": 5.3076923076923075
+    },
+    "safety_car": {
+     "lap_factor": 1.4860018240047508,
+     "p10_gap_before_s": 37.267548737749934,
+     "p10_gap_after_s": 3.683027408362289,
+     "stop_loss_s": 15.457090844228043,
+     "stop_share": 0.16236162361623616,
+     "periods_measured": 5
+    },
+    "retire": {
+     "per_race": 3.869565217391304,
+     "per_start": 0.1790744466800805
+    },
+    "passes": {
+     "mean": 35.04761904761905,
+     "median": 33.0,
+     "low": 23.0,
+     "high": 49.0
+    },
+    "lap1": {
+     "mean_abs_change": 1.951219512195122
+    },
+    "finish": {
+     "win_margin_median": 4.351,
+     "p5_gap_median": 24.4005,
+     "lead_lap_finishers": 11.391304347826088,
+     "classified": 18.08695652173913,
+     "lead_lap_share": 0.6298076923076923
+    },
+    "wins": {
+     "top_driver_win_share": 0.43478260869565216,
+     "top_team_win_share": 0.5652173913043478,
+     "distinct_winners": 6.260869565217392,
+     "top_driver_by_season": [
+      0.435
+     ]
+    }
+   }
+  }
+ }
 }

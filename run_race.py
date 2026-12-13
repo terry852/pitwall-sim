@@ -56,7 +56,7 @@ def stats(n, data):
         finishers = [r for r in res if r["gap"] != "DNF"]
         stops.append(statistics.mean(r["stops"] for r in finishers))
         dnfs.append(len(res) - len(finishers))
-        crashes.append(sum(1 for c in race.cars if c.dnf and c.dnf.startswith("crash")))
+        crashes.append(sum(1 for c in race.cars if c.dnf and c.dnf.startswith(("crash", "collision"))))
         failures.append(sum(1 for c in race.cars if c.dnf and c.dnf.startswith("mechanical")))
         sc_races += race.sc_count > 0
         if len(res) > 1 and res[1]["gap"].startswith("+") and "lap" not in res[1]["gap"]:
@@ -64,14 +64,14 @@ def stats(n, data):
     print(f"\n{n} headless races on {world.track.name}\n")
     print("Wins:    " + ", ".join(f"{k} {v / n:.0%}" for k, v in wins.most_common(6)))
     print("Podiums: " + ", ".join(f"{k} {v / n:.0%}" for k, v in podiums.most_common(8)))
-    print(f"On-track passes per race: {statistics.mean(overtakes):.1f}")
+    print(f"Passes per race (all, incl. lap 1): {statistics.mean(overtakes):.1f}")
     print(f"Pit stops per finisher:   {statistics.mean(stops):.2f}")
     print(f"Retirements per race:     {statistics.mean(dnfs):.2f}"
           f"  (crash {statistics.mean(crashes):.2f}, mechanical {statistics.mean(failures):.2f})")
     print(f"Races with a safety car:  {sc_races / n:.0%}")
     if margins:
         print(f"Median winning margin:    {statistics.median(margins):.1f}s")
-    print("\nCompare these with calibrate/targets.json (fill it from real data).")
+    print("\nFor a like-for-like comparison with real races: python calibrate/compare.py --sim data/demo_season.json")
 
 
 if __name__ == "__main__":

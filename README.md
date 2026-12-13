@@ -10,7 +10,7 @@
 
 ## 行一場比賽
 
-只需要 Python 3.10 或以上，唔使安裝其他套件。
+只需要 Python 3.10 或以上，唔使安裝其他套件（校準腳本另外要 numpy）。
 
 ```bash
 python run_race.py                       # 一場比賽（seed 1）
@@ -26,62 +26,44 @@ python tests/test_engine.py              # 基本檢查
 
 | 系統 | 做法 |
 | --- | --- |
-| 逐格模擬 | 每 0.1 秒更新所有車（統計模式用 0.5 秒），可以隨時落指令 |
-| 賽車性能 | 多維特性（低速彎、高速彎、直路、牽引）乘賽道權重，排名會逐站變 |
-| 車手 | 速度、穩定性、輪胎管理、比賽技術、進取度 |
-| 輪胎 | 唔係線性：穩定磨損加 cliff；跑法、車手、車同 dirty air 都影響磨損；出站圈要熱胎 |
-| 燃油 | 車越輕越快 |
-| 超車 | 要有真正嘅速度優勢（唔計每圈隨機波動），門檻隨賽道難度變；DRS 同比賽技術有幫助 |
-| 進站 | 進站損失時間、維修組速度、偶然慢 stop；安全車期間入站較平 |
-| AI 策略 | 開賽前估算一停或兩停，揀最快嘅加少少隨機；安全車時考慮平價入站；輪胎過 cliff 就應變；遵守兩種胎規則 |
-| 安全車、失誤、退賽 | 按機率發生；退賽分撞車（由失誤引發，第一圈較多）同機械故障，兩者引發安全車嘅機會唔同 |
+| 逐格模擬 | 每 0.1 秒更新所有車（統計模式用 0.5 秒，結果一致），可以隨時落指令 |
+| 賽車性能 | 多維特性（低速彎、高速彎、直路、牽引）乘賽道權重；每場再有起跌 |
+| 車手 | 速度、穩定性、輪胎管理、比賽技術、進取度；每場狀態有起跌 |
+| 輪胎 | 唔係線性：穩定磨損加 cliff；跑法、車手、車同 dirty air 都影響磨損；每場損耗程度唔同 |
+| 超車 | 要有真正嘅速度優勢，門檻隨賽道難度變；成功先會真正換位 |
+| 起步 | 按起步質素決定第一圈位置變動 |
+| 節奏管理 | 後面安全、前面追唔到嘅車會收油保胎 |
+| 進站 | 進站損失時間、維修組速度、偶然慢 stop |
+| AI 策略 | 開賽前計晒一停、兩停、三停方案；安全車時衡量平價入站同失位；輪胎過 cliff 就應變 |
+| 安全車 | 車陣會拉埋，被套圈嘅車追返一圈；長度按真實分佈 |
+| 退賽 | 喺圈中途發生；撞車（第一圈特別多，可能撞埋隔籬車）同機械故障 |
 
 ## 校準
 
-### 第一輪：F1DB（已完成，粗調）
+**完整對比見 [docs/calibration-report.md](docs/calibration-report.md)。**
 
-[F1DB](https://github.com/f1db/f1db) 係 GitHub 上面嘅開放 F1 數據庫，有賽果同進站紀錄，但冇逐圈時間、輪胎配方同安全車。用 2024 年 24 場計出目標，再調 `data/demo_season.json`：
+### 第二輪：逐圈數據（已完成）
 
-- `tyre_severity` 1.0 → 1.25（輪胎蝕快啲，多咗兩停）
-- 退賽分開撞車同機械故障：撞車由車手失誤引發（`crash_share_of_errors`，第一圈機會 ×2），機械故障由車隊 `reliability` 決定，大約各佔一半
-- 撞車有 50% 機會出安全車，機械故障 20%；另外每圈仲有細機會因其他事故出安全車
-- Vortex 四項車速特性各減約 0.02
-
-| 項目 | 2024 真實（F1DB） | 調整前 | 調整後（300 場） |
-| --- | --- | --- | --- |
-| 每架完成車手平均進站 | 1.82 | 1.33 | 1.78 |
-| 每場退賽 | 2.0 | 0.62 | 1.99（撞車 1.06、故障 0.93） |
-| 冠軍領先差距中位數 | 6.6 秒 | 12.5 秒 | 7.0 秒 |
-| 最多勝車手勝率 | 38% | 59% | 31% |
-
-安全車比率而家係 60%，F1DB 冇呢項數據，要等 FastF1 先核對。
-
-重做：
+用 2024–2026 三季 71 場正賽嘅公開逐圈數據（[TracingInsights](https://github.com/TracingInsights)），真實同模擬用同一段程式量度。重做：
 
 ```bash
-curl -L -o f1db-csv.zip https://github.com/f1db/f1db/releases/latest/download/f1db-csv.zip
-unzip f1db-csv.zip -d f1db-csv
-python calibrate/f1db_compare.py f1db-csv --year 2024
+pip install numpy
+python calibrate/fetch_real_data.py --out ../real-race-data    # 下載去專案庫外面
+python calibrate/compare.py --real ../real-race-data           # 量度真實比賽 → calibrate/targets.json
+python calibrate/compare.py --sim data/demo_season.json --races 240
 ```
 
-### 第二輪：FastF1（未做）
+真實數據只用嚟校準，唔好放入專案庫，亦唔會放入遊戲。`calibrate/targets.json` 只存量度結果。
 
-輪胎衰退、圈速波動、車隊速度差距同安全車比率要逐圈數據。喺你自己部電腦行：
+### 第一輪：F1DB（粗調，已被第二輪取代）
 
-```bash
-pip install fastf1
-python calibrate/fastf1_compare.py --year 2024 --races Bahrain "Saudi Arabia" Australia Japan
-```
-
-結果會加入 `calibrate/targets.json`（保留 F1DB 部分）。然後用 `python run_race.py --stats 300` 對比再調。FastF1 同 F1DB 嘅數據只用嚟校準，唔會放入遊戲。
+用 [F1DB](https://github.com/f1db/f1db) 2024 年賽果粗調進站次數、退賽同勝率。目標仲保留喺 `calibrate/targets.json` 嘅 `f1db` 部分，`calibrate/f1db_compare.py` 可以重做。
 
 ## 已知限制
 
-- 只做咗 F1DB 粗調；輪胎衰退、圈速波動同安全車仲未對過真實數據
-- 安全車機率未對過真實數據
-- 超車次數未校準（每場約 65 次，F1DB 冇呢項數據）
-- 超車只計「名次上嘅前車」，未模擬套圈車同藍旗
-- 未有天氣、能量部署細節同排位賽
+- 未有：虛擬安全車、紅旗、落雨、套圈車同藍旗、排位賽、能量部署細節
+- 得一條示範賽道，用每場隨機變化代替真實賽曆
+- 一停比例同冠軍領先差距仲有少少偏差（見校準報告）
 - 冇畫面：比賽畫面設計稿已經定好，之後喺遊戲引擎實作
 
 ## 專案結構
@@ -91,7 +73,7 @@ sim/models.py      資料模型同圈速公式
 sim/engine.py      逐格比賽引擎
 sim/strategy.py    AI 策略
 data/              虛構賽季數據（全部數值喺度調）
-calibrate/         F1DB 同 FastF1 校準腳本
+calibrate/         校準：下載真實數據、量度、對比
 tests/             基本檢查
-docs/              設計文件副本
+docs/              校準報告、設計文件副本
 ```
