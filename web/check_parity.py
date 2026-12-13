@@ -1,4 +1,4 @@
-"""Check that the browser engine (web/engine.js) behaves like the Python one.
+"""Check that the browser engine (web/src/engine.ts) behaves like the Python one.
 
 Both run the same number of races; both are measured with calibrate/metrics.py,
 the same code used on the real races. Needs node and numpy.
@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from calibrate import compare, metrics, sim_runs  # noqa: E402
 from calibrate.racedata import from_sim  # noqa: E402
+from web.build import compile_engine  # noqa: E402
 from web.export_world import world_json  # noqa: E402
 
 
@@ -42,6 +43,7 @@ class _Race:
 
 
 def js_races(n, first_seed, dt, play=False, rain=None, season=False, model=None):
+    compile_engine(check=False)      # the tools always run the current source
     world = world_json(play=play)
     if rain is not None:
         world["model"]["weather"]["rain_chance"] = rain

@@ -1,8 +1,12 @@
-// Run headless races with the browser engine and print them as JSON lines
+// Run headless races with the browser engine (web/src/engine.ts, compiled by web/build.py) and print them as JSON lines
 // (one race per line) for web/check_parity.py.
 //   node web/run_node.js <world.json> <races> [first seed] [dt] [season]
 const fs = require("fs");
-const { Race, makeWorld } = require("./engine.js");
+let engine;
+try { engine = require("./dist/node/engine.js"); } catch (e) {
+  console.error("Compiled engine not found. Run `python web/build.py` first."); process.exit(1);
+}
+const { Race, makeWorld } = engine;
 const raw = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 // 6th argument "season": race round the season's circuits in turn, with the season's model settings
 const season = process.argv[6] === "season";

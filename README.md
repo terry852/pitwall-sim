@@ -25,15 +25,17 @@ python tests/test_engine.py              # 基本檢查
 ## 玩一場（比賽畫面原型）
 
 ```bash
-python web/build.py        # 產生 web/dist/index.html，用瀏覽器開就玩到
+npm install                # 只需一次：TypeScript 編譯器同 esbuild
+python web/build.py        # 先檢查類型，再產生 web/dist/index.html，用瀏覽器開就玩到
 python web/check_parity.py # 檢查瀏覽器版引擎同 Python 版、真實比賽係咪一致（要 node 同 numpy）
 ```
 
-- `web/engine.js`：`sim/` 引擎嘅 JavaScript 版本（逐行對譯），另加維修牆即時指令：本圈入站、改跑法、交唔交畀工程師叫入站。
+- `web/src/engine.ts`：遊戲引擎（TypeScript，嚴格類型檢查）。由 `sim/` 引擎逐行對譯而成，另加維修牆即時指令：本圈入站、改跑法、交唔交畀工程師叫入站。
 - `web/pitwall.html`：Pit Wall 畫面（賽道、時序表、車手狀態、策略、指令、差距走勢），另有三把聲嘅旁述同精華「電視」重演（示意動畫）。
-- `web/engineer.js`：比賽工程師。只用維修牆睇得到嘅資訊（自己架車嘅輪胎同計劃、對手嘅公開圈速同輪胎圈數），計出策略方案同預計名次、undercut／overcut 提示、安全車建議，同埋車手嘅無線電提問。瀏覽器版引擎另有隊令（叫隊友讓路，車手可能唔聽）。
+- `web/src/engineer.ts`：比賽工程師（TypeScript）。只用維修牆睇得到嘅資訊（自己架車嘅輪胎同計劃、對手嘅公開圈速同輪胎圈數），計出策略方案同預計名次、undercut／overcut 提示、安全車建議，同埋車手嘅無線電提問。瀏覽器版引擎另有隊令（叫隊友讓路，車手可能唔聽）。
 - 可以玩嘅版本另外有天氣（落雨、雨胎、預報）、維修組（技術同默契）、每套輪胎嘅差異同風險指令（強攻、搏快換胎），設定喺 `web/export_world.py`。落雨、雨胎同入站出事已按真實數據校準：`python calibrate/play_metrics.py --real ../real-race-data` 量度真實，`python web/check_play.py --rain 0.4` 對比（詳情見校準報告第三輪）。強攻、輪胎差異同預報準確度冇數據可對，係設計數值。
 - 賽季：六條虛構賽道（`web/export_world.py` 嘅 `TRACKS`），每條嘅要求、超車難度、輪胎損耗、入站損失、安全車同落雨機會都唔同。引擎按每條賽道嘅圈長同圈速換算每圈嘅數值（輪胎磨損、失誤機會、秒數差距）。`python web/check_season.py` 用量度真實賽季嘅同一段程式檢查成個賽季。畫面有賽前簡報、積分榜同賽季總結，進度每站後儲存喺瀏覽器。
+- `web/src/types.ts`：資料檔同引擎輸出嘅類型定義，欄位名同資料檔一致。`web/build.py` 會行類型檢查（`npm run check`），有錯就唔出檔；編譯後嘅程式放喺 `web/dist/`，唔入版本庫。畫面（`web/pitwall.html`）暫時仍然係 JavaScript。
 - 以瀏覽器版引擎為主：新系統只寫喺 `web/`；Python 版（`sim/`）只做量度同校準對照，只識行參考賽道。
 - Python 版仍然係校準嘅基準。改引擎時兩邊都要改，然後行 `check_parity.py`。
 
