@@ -22,6 +22,17 @@ python tests/test_engine.py              # 基本檢查
 
 指令格式：`車手代號:圈數:pit:輪胎` 或 `車手代號:圈數:mode:跑法`。跑法有 `conserve`（保胎）、`standard`、`push`、`attack`。
 
+## 玩一場（比賽畫面原型）
+
+```bash
+python web/build.py        # 產生 web/dist/index.html，用瀏覽器開就玩到
+python web/check_parity.py # 檢查瀏覽器版引擎同 Python 版、真實比賽係咪一致（要 node 同 numpy）
+```
+
+- `web/engine.js`：`sim/` 引擎嘅 JavaScript 版本（逐行對譯），另加維修牆即時指令：本圈入站、改跑法、交唔交畀工程師叫入站。
+- `web/pitwall.html`：Pit Wall 畫面（賽道、時序表、車手狀態、策略、指令、差距走勢、事件）。
+- Python 版仍然係校準嘅基準。改引擎時兩邊都要改，然後行 `check_parity.py`。
+
 ## 已經做咗乜
 
 | 系統 | 做法 |
@@ -64,7 +75,7 @@ python calibrate/compare.py --sim data/demo_season.json --races 240
 - 未有：虛擬安全車、紅旗、落雨、套圈車同藍旗、排位賽、能量部署細節
 - 得一條示範賽道，用每場隨機變化代替真實賽曆
 - 一停比例同冠軍領先差距仲有少少偏差（見校準報告）
-- 冇畫面：比賽畫面設計稿已經定好，之後喺遊戲引擎實作
+- 比賽畫面係原型：未有輪胎溫度、能量部署、隊令同無線電
 
 ## 專案結構
 
@@ -74,6 +85,7 @@ sim/engine.py      逐格比賽引擎
 sim/strategy.py    AI 策略
 data/              虛構賽季數據（全部數值喺度調）
 calibrate/         校準：下載真實數據、量度、對比
+web/               可以玩嘅比賽畫面（瀏覽器版引擎 + Pit Wall 畫面）
 tests/             基本檢查
 docs/              校準報告、設計文件副本
 ```

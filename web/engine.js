@@ -1,0 +1,710 @@
+/* Race engine for the browser: a line-by-line translation of sim/engine.py,
+ * sim/strategy.py and the formulas in sim/models.py, plus the live orders a
+ * pit wall can give (box, running mode, hand the strategy to the engineer).
+ *
+ * The Python engine stays the reference for calibration. After any change to
+ * either engine run `python web/check_parity.py`: it measures races from this
+ * file with the same code as the real races and the Python simulator.
+ *
+ * All numbers come from the world object (web/build.py exports it from
+ * data/demo_season.json); none are set here.
+ */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.PitwallEngine = factory();
+})(typeof self !== "undefined" ? self : this, function () {
+  "use strict";
+
+  const FOLLOW_GAP_M = 10.0;
+  const PASS_GAP_M = 1.0;
+  const COLLISION_RANGE_M = 25.0;
+
+  // ---- random numbers (seeded, so a race can be replayed) -------------
+  class RNG {
+    constructor(seed) {
+      this.s = (seed >>> 0) || 0x9e3779b9;
+    }
+    random() {
+      let t = (this.s += 0x6d2b79f5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
+    gauss(mu, sigma) {
+      const u = 1 - this.random(), v = this.random();
+      return mu + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+    uniform(a, b) { return a + (b - a) * this.random(); }
+    randint(a, b) { return a + Math.floor(this.random() * (b - a + 1)); }
+    expovariate(lambda) { return -Math.log(1 - this.random()) / lambda; }
+    choices(items, weights) {
+      let total = 0;
+      for (const w of weights) total += w;
+      let x = this.random() * total;
+      for (let i = 0; i < items.length; i++) {
+        x -= weights[i];
+        if (x < 0) return items[i];
+      }
+      return items[items.length - 1];
+    }
+  }
+
+  // Python's round(): halves go to the even neighbour
+  function pyRound(x) {
+    const f = Math.floor(x), d = x - f;
+    if (d > 0.5) return f + 1;
+    if (d < 0.5) return f;
+    return f % 2 === 0 ? f : f + 1;
+  }
+
+  // ---- formulas from sim/models.py -------------------------------------
+  function tyreTime(c, age, wearEquiv, m) {
+    let t = c.offset_s + c.deg_s_per_lap * wearEquiv;
+    const over = wearEquiv - c.cliff_lap;
+    if (over > 0) t += c.cliff_s_per_lap2 * over * over;
+    if (age === 0) t += m.outlap_cold_s;
+    else if (age === 1) t += m.second_lap_cold_s;
+    return t;
+  }
+
+  function teamPerformance(team, track) {
+    let num = 0, den = 0;
+    for (const k in track.weights) {
+      num += track.weights[k] * team[k];
+      den += track.weights[k];
+    }
+    return num / den;
+  }
+  const carDelta = (team, track) => (1.0 - teamPerformance(team, track)) * team.car_scale_s;
+  const paceDelta = (d, m) => (m.driver_pace_ref - d.pace) * m.driver_pace_s_per_point;
+  const lapSigma = (d, m) => m.lap_sigma_base_s + (100 - d.consistency) * m.lap_sigma_s_per_point;
+  const wearFactor = (d, m) => (1.25 - 0.5 * d.tyre_mgmt / 100) * (1.4 - 0.5 * d.team.tyre_kindness) / m.wear_norm;
+  const errorProb = (d, m) => m.error_base + (100 - d.consistency) * m.error_per_consistency_point
+    + d.aggression * m.error_per_aggression_point;
+
+  /* world: {track, compounds, teams, drivers, model, modes} as exported by web/build.py */
+  function makeWorld(raw) {
+    const teams = {};
+    for (const name in raw.teams) teams[name] = Object.assign({ name }, raw.teams[name]);
+    const compounds = {};
+    for (const k in raw.compounds) compounds[k] = Object.assign({ code: k }, raw.compounds[k]);
+    const drivers = raw.drivers.map((d) => Object.assign({}, d, { team: teams[d.team], player: !!d.player }));
+    return { track: raw.track, compounds, teams, drivers, model: raw.model, modes: raw.modes };
+  }
+
+  // ---- sim/strategy.py -------------------------------------------------
+  function stintLength(c, wearPerLap, lapsLeft, margin) {
+    return Math.max(8, Math.min(lapsLeft, Math.trunc(c.cliff_lap / Math.max(wearPerLap, 0.3)) - margin));
+  }
+
+  class Tyres {
+    constructor(track, compounds, wearPerLap, m) {
+      this.N = track.laps;
+      this.pit = track.pit_loss_s;
+      this.m = m;
+      this.names = Object.keys(compounds);
+      this.wearPerLap = wearPerLap;
+      this.life = {};
+      this.cost = {};
+      this.hardest = this.names[0];
+      for (const k of this.names) {
+        const c = compounds[k];
+        this.life[k] = stintLength(c, wearPerLap, this.N, m.stint_margin_laps);
+        if (c.cliff_lap > compounds[this.hardest].cliff_lap) this.hardest = k;
+        const table = [0.0];
+        let total = 0.0;
+        for (let age = 0; age < 2 * this.N + 2; age++) {
+          total += tyreTime(c, age, age * wearPerLap, m);
+          table.push(total);
+        }
+        this.cost[k] = table;
+      }
+    }
+
+    _split(seq) {
+      const lives = seq.map((k) => this.life[k]);
+      const total = lives.reduce((a, b) => a + b, 0);
+      if (total < this.N) return null;
+      const laps = lives.slice(0, -1).map((n) => Math.max(1, Math.min(n, pyRound(this.N * n / total))));
+      const last = this.N - laps.reduce((a, b) => a + b, 0);
+      if (last < 1 || last > lives[lives.length - 1]) return null;
+      laps.push(last);
+      return laps;
+    }
+
+    plan(rng) {
+      const N = this.N, life = this.life, cost = this.cost, m = this.m, names = this.names;
+      const startCost = m.plan_start_cost_s;
+      const stopCost = this.pit + m.plan_stop_cost_s;
+      const plans = [];
+      for (const a of names) for (const b of names) {
+        if (a === b || life[a] + life[b] < N) continue;
+        const lo = Math.max(1, N - life[b]), hi = Math.min(N - 1, life[a]);
+        const stops = Array.from(new Set([lo, Math.floor((lo + hi) / 2), hi])).sort((x, y) => x - y);
+        for (const stop of stops) {
+          plans.push([cost[a][stop] + cost[b][N - stop] + stopCost + (startCost[a] || 0), [a, b], [stop]]);
+        }
+      }
+      for (const stints of [3, 4]) {
+        const idx = new Array(stints).fill(0);
+        for (;;) {
+          const seq = idx.map((i) => names[i]);
+          if (new Set(seq).size >= 2) {
+            const laps = this._split(seq);
+            if (laps) {
+              let t = (stints - 1) * stopCost + (startCost[seq[0]] || 0);
+              const at = [];
+              let run = 0;
+              for (let i = 0; i < stints; i++) {
+                t += cost[seq[i]][laps[i]];
+                if (i < stints - 1) { run += laps[i]; at.push(run); }
+              }
+              plans.push([t, seq, at]);
+            }
+          }
+          let p = stints - 1;
+          while (p >= 0 && ++idx[p] === names.length) idx[p--] = 0;
+          if (p < 0) break;
+        }
+      }
+      if (!plans.length) {
+        const other = names.find((k) => k !== this.hardest);
+        plans.push([0.0, [other, this.hardest, this.hardest, this.hardest, this.hardest],
+          [1, 2, 3, 4].map((i) => Math.floor(N * i / 5))]);
+      }
+      let best = null, bestKey = Infinity;
+      for (const p of plans) {
+        const key = p[0] + rng.gauss(0, m.plan_noise_s);
+        if (key < bestKey) { bestKey = key; best = p; }
+      }
+      const plan = [best[1][0]];
+      best[2].forEach((lap, i) => plan.push([Math.max(3, lap + rng.randint(-2, 2)), best[1][i + 1]]));
+      return plan;
+    }
+
+    /* Cheapest way to finish on fresh tyres fitted now: [cost, compound, [[lapsFromNow, compound]...]].
+       `first` fixes the compound fitted now (used when the pit wall picks it). */
+    restOfRace(lapsLeft, used, first) {
+      const life = this.life, cost = this.cost;
+      const count = (...extra) => new Set([...used, ...extra]).size;
+      let best = null;
+      for (const a of this.names) {
+        if (first && a !== first) continue;
+        if (life[a] >= lapsLeft && count(a) >= 2) {
+          const t = cost[a][lapsLeft];
+          if (best === null || t < best[0]) best = [t, a, []];
+        }
+      }
+      for (const a of this.names) {
+        if (first && a !== first) continue;
+        for (const b of this.names) {
+          if (life[a] + life[b] < lapsLeft || count(a, b) < 2) continue;
+          const n1 = Math.max(1, Math.min(life[a], pyRound(lapsLeft * life[a] / (life[a] + life[b]))));
+          const n2 = lapsLeft - n1;
+          if (n2 < 1 || n2 > life[b]) continue;
+          const t = cost[a][n1] + cost[b][n2] + this.pit;
+          if (best === null || t < best[0]) best = [t, a, [[n1, b]]];
+        }
+      }
+      return best;
+    }
+
+    stayOut(compound, age, lap, planned) {
+      const cost = this.cost, max = 2 * this.N + 1;
+      let total = 0.0, start = lap, comp = compound;
+      for (const [stopLap, nxt] of planned) {
+        const n = Math.max(0, stopLap - start);
+        total += cost[comp][Math.min(age + n, max)] - cost[comp][Math.min(age, max)] + this.pit;
+        start = Math.max(stopLap, start); comp = nxt; age = 0;
+      }
+      const n = Math.max(0, this.N - start);
+      return total + cost[comp][Math.min(age + n, max)] - cost[comp][Math.min(age, max)];
+    }
+
+    safetyCarCall(compound, age, lap, planned, used) {
+      const lapsLeft = this.N - lap;
+      if (lapsLeft < this.m.sc_stop_min_laps_left) return null;
+      const option = this.restOfRace(lapsLeft, used);
+      if (option === null) return null;
+      const [tPit, now, later] = option;
+      if (tPit + this.m.sc_stop_cost_s >= this.stayOut(compound, age, lap, planned)) return null;
+      return [now, later.map(([n, comp]) => [lap + n, comp])];
+    }
+  }
+
+  // ---- sim/engine.py ---------------------------------------------------
+  function newCar(d) {
+    return {
+      d, dist: 0.0, lap: 0, lapStartT: 0.0, lapTarget: 0.0, cleanTarget: 0.0, compound: "M",
+      tyreAge: 0, tyreWear: 0.0, fuel: 0.0, energy: 60.0, mode: "standard", pitLeft: 0.0,
+      pendingPit: null, stops: 0, plan: [], compoundsUsed: new Set(), lapTimes: [], dnf: null,
+      finished: false, finishT: 0.0, overtakes: 0, grid: 0, form: 0.0, launch: 0.0, scSeen: false,
+      scCalled: false, ease: 0.0, manual: false, tyres: null, pitOutLap: false, row: null,
+      retireAt: null, retireKind: "",
+      // live orders from the pit wall (not in the Python engine)
+      auto: true,          // the engineer runs the pit strategy
+      playerCall: false,   // the pending stop was ordered by the pit wall
+    };
+  }
+
+  class Race {
+    constructor(world, seed, dt) {
+      this.w = world;
+      this.t = world.track;
+      this.m = world.model;
+      this.modes = world.modes;
+      this.rng = new RNG(seed === undefined || seed === null ? (Math.random() * 2 ** 32) >>> 0 : seed);
+      this.dt = dt || 0.1;
+      this.time = 0.0;
+      this.cars = [];
+      this.byCode = {};
+      this.events = [];
+      this.lapLog = [];
+      this.scLapsLeft = 0;
+      this.scCount = 0;
+      this.leaderLaps = 0;
+      this.chequered = false;
+      this.over = false;
+      this.attempts = new Set();
+      this.tyreSeverity = this.t.tyre_severity;
+      if (this.m.race_tyre_sigma > 0) this.tyreSeverity *= Math.exp(this.rng.gauss(0, this.m.race_tyre_sigma));
+      this._grid();
+    }
+
+    // ---- setup -----------------------------------------------------
+    _expectedPace(d) {
+      return this.t.base_lap_s + carDelta(d.team, this.t) + paceDelta(d, this.m);
+    }
+
+    _grid() {
+      const m = this.m, rng = this.rng;
+      const teamForm = {};
+      for (const name in this.w.teams) teamForm[name] = rng.gauss(0, m.team_race_sigma_s);
+      const quali = [];
+      for (const d of this.w.drivers) {
+        const form = teamForm[d.team.name] + rng.gauss(0, m.driver_race_sigma_s);
+        const q = this._expectedPace(d) + form + rng.gauss(0, lapSigma(d, m) * m.quali_sigma_factor);
+        quali.push([q, d, form]);
+      }
+      quali.sort((a, b) => a[0] - b[0]);
+      quali.forEach(([, d, form], pos) => {
+        const c = newCar(d);
+        c.dist = -pos * 8.0;
+        c.fuel = this.t.fuel_start_kg;
+        c.grid = pos + 1;
+        c.form = form;
+        c.launch = rng.gauss(0, 1);
+        const wear = wearFactor(d, m) * this.tyreSeverity;
+        c.tyres = new Tyres(this.t, this.w.compounds, wear, m);
+        c.plan = c.tyres.plan(rng);
+        c.compound = c.plan[0];
+        c.launch += m.start_launch_shift[c.compound] || 0.0;
+        c.compoundsUsed.add(c.compound);
+        c.lapTarget = this._lapTarget(c);
+        this._planRetirement(c);
+        this.cars.push(c);
+        this.byCode[d.code] = c;
+      });
+      this.log(0, "Grid: " + this.cars.map((c) => c.d.code).join(" "));
+    }
+
+    // ---- pace ------------------------------------------------------
+    _lapTarget(c) {
+      const m = this.m;
+      if (this.scLapsLeft > 0) {
+        c.cleanTarget = this.t.base_lap_s * m.sc_pace_factor;
+        return c.cleanTarget;
+      }
+      const mode = this.modes[c.mode];
+      const paceBonus = (c.energy > 3 || mode.pace_s > 0) ? mode.pace_s : 0.1;
+      const clean = this.t.base_lap_s + carDelta(c.d.team, this.t) + paceDelta(c.d, m) + c.form
+        + tyreTime(this.w.compounds[c.compound], c.tyreAge, c.tyreWear, m)
+        + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease;
+      c.cleanTarget = clean;
+      let lt = clean + this.rng.gauss(0, lapSigma(c.d, m));
+      if (this.rng.random() < errorProb(c.d, m)) {
+        const loss = this.rng.uniform(m.error_loss_min_s, m.error_loss_max_s);
+        lt += loss;
+        this.log(c.lap + 1, `${c.d.code} mistake, loses ${loss.toFixed(1)}s`);
+      }
+      if (m.disruption_prob && this.rng.random() < m.disruption_prob) {
+        lt += m.disruption_min_s + this.rng.expovariate(1.0 / m.disruption_mean_s);
+      }
+      if (c.lap === 0) lt += m.standing_start_s;
+      return lt;
+    }
+
+    // ---- main loop -------------------------------------------------
+    run() {
+      while (!this.step()) { /* keep going */ }
+      return this.results();
+    }
+
+    /* Advance one tick. Returns true when the race is over. */
+    step() {
+      if (this.over) return true;
+      this.time += this.dt;
+      const order = this.runningOrder();
+      const L = this.t.length_m;
+      const sc = this.scLapsLeft > 0;
+      let scSpeed = 0, catchupSpeed = 0;
+      if (sc) {
+        scSpeed = L / (this.t.base_lap_s * this.m.sc_pace_factor);
+        catchupSpeed = L / (this.t.base_lap_s * this.m.sc_catchup_factor);
+      }
+      for (let i = 0; i < order.length; i++) {
+        const c = order[i];
+        if (c.dnf || c.finished) continue;
+        if (c.pitLeft > 0) { c.pitLeft -= this.dt; continue; }
+        const ahead = this._carAhead(order, i);
+        const speed = sc ? (ahead === null ? scSpeed : catchupSpeed) : L / c.lapTarget;
+        const old = c.dist;
+        let nw = old + speed * this.dt;
+        if (ahead !== null) nw = this._interact(c, ahead, nw);
+        c.dist = nw;
+        if (c.retireAt !== null && c.dist >= c.retireAt) {
+          this._retire(c);
+          if (c.dnf) continue;
+        }
+        const line = (c.lap + 1) * L;
+        if (c.dist >= line) {
+          const crossed = c.dist > old ? this.time - this.dt * (c.dist - line) / (c.dist - old) : this.time;
+          this._lapDone(c, crossed);
+        }
+      }
+      this.over = this.cars.every((c) => c.finished || c.dnf);
+      return this.over;
+    }
+
+    runningOrder() {
+      const key = (c) => c.finished ? [0, -c.lap, c.finishT] : c.dnf ? [2, -c.dist, 0] : [1, -c.dist, 0];
+      return this.cars.map((c) => [key(c), c])
+        .sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[0][2] - b[0][2])
+        .map((x) => x[1]);
+    }
+
+    _carAhead(order, i) {
+      for (let j = i - 1; j >= 0; j--) {
+        const a = order[j];
+        if (!a.dnf && !a.finished && a.pitLeft <= 0) return a;
+      }
+      return null;
+    }
+
+    _carBehind(order, i) {
+      for (let j = i + 1; j < order.length; j++) {
+        const a = order[j];
+        if (!a.dnf && !a.finished && a.pitLeft <= 0) return a;
+      }
+      return null;
+    }
+
+    gapS(behind, ahead) {
+      return (ahead.dist - behind.dist) / (this.t.length_m / behind.lapTarget);
+    }
+
+    _interact(c, ahead, nw) {
+      const m = this.m;
+      if (this.scLapsLeft > 0) return Math.max(c.dist, Math.min(nw, ahead.dist - m.sc_queue_gap_m));
+      if (nw < ahead.dist - FOLLOW_GAP_M) return nw;
+      const key = `${c.d.code}|${ahead.d.code}|${c.lap}`;
+      if (this.attempts.has(key)) return ahead.dist - FOLLOW_GAP_M;
+      this.attempts.add(key);
+      let success;
+      if (c.lap === 0 && m.start_margin_sigma !== null && m.start_margin_sigma !== undefined) {
+        success = c.launch < ahead.launch - m.start_margin_sigma;
+      } else {
+        const adv = ahead.cleanTarget - c.cleanTarget;
+        const threshold = m.overtake_threshold_base_s + this.t.overtake_difficulty * m.overtake_threshold_per_difficulty_s;
+        const p = m.overtake_base + Math.max(0.0, adv - threshold) * m.overtake_per_s
+          + m.overtake_drs_bonus * this.t.drs_zones
+          + (c.d.racecraft - ahead.d.racecraft) / 100 * m.overtake_racecraft;
+        success = this.rng.random() < Math.max(m.overtake_min, Math.min(m.overtake_max, p));
+      }
+      if (!success) return ahead.dist - FOLLOW_GAP_M;
+      c.overtakes += 1;
+      this.attempts.add(`${ahead.d.code}|${c.d.code}|${ahead.lap}`);
+      this.log(c.lap + 1, `${c.d.code} passes ${ahead.d.code}`);
+      return Math.max(nw, ahead.dist + PASS_GAP_M);
+    }
+
+    // ---- lap events ------------------------------------------------
+    _lapDone(c, now) {
+      const lapTime = now - c.lapStartT;
+      c.lapTimes.push(lapTime);
+      c.lap += 1;
+      c.lapStartT = now;
+      c.row = [c.d.code, c.d.team.name, c.lap, lapTime, c.compound, c.tyreAge + 1, c.stops + 1,
+        false, c.scSeen || this.scLapsLeft > 0, now, c.pitOutLap];
+      this.lapLog.push(c.row);
+      c.scSeen = false;
+      c.pitOutLap = false;
+
+      const m = this.m;
+      const order = this.runningOrder();
+      const idx = order.indexOf(c);
+      const ahead = this._carAhead(order, idx);
+      const behind = this._carBehind(order, idx);
+      const gapAhead = ahead !== null ? this.gapS(c, ahead) : null;
+      const gapBehind = behind !== null ? this.gapS(behind, c) : null;
+      c.gapAhead = gapAhead; c.gapBehind = gapBehind;
+      c.aheadCode = ahead ? ahead.d.code : null; c.behindCode = behind ? behind.d.code : null;
+      const inDirty = gapAhead !== null && gapAhead < m.dirty_air_gap_s;
+      const mode = this.modes[c.mode];
+      let wear = wearFactor(c.d, m) * this.tyreSeverity * mode.wear * (inDirty ? m.dirty_air_wear : 1.0);
+      if (c.ease > 0) wear *= 1 - m.manage_wear_saving * c.ease / m.manage_max_s;
+      c.tyreAge += 1;
+      c.tyreWear += wear;
+      c.fuel = Math.max(0.0, c.fuel - this.t.fuel_burn_kg_per_lap);
+      c.energy = Math.max(0.0, Math.min(100.0, c.energy + mode.energy));
+
+      if (c.lap > this.leaderLaps) {
+        this.leaderLaps = c.lap;
+        this._leaderLap();
+      }
+      if (this.chequered) {
+        c.finished = true;
+        c.finishT = now;
+        return;
+      }
+      this._planRetirement(c);
+      this._aiPit(c);
+      if (c.pendingPit) this._pit(c);
+      c.ease = this._ease(c, gapAhead, gapBehind);
+      let lt = this._lapTarget(c);
+      if (inDirty && this.scLapsLeft === 0) lt += m.dirty_air_loss_s * (1 - this.gapS(c, ahead));
+      c.lapTarget = lt;
+      if (this.scLapsLeft > 0) c.scSeen = true;
+    }
+
+    _ease(c, gapAhead, gapBehind) {
+      const m = this.m;
+      if (m.manage_max_s <= 0 || c.manual || this.scLapsLeft > 0 || c.pitLeft > 0) return 0.0;
+      if (gapAhead !== null && gapAhead < m.manage_gap_ahead_s) return 0.0;
+      let target;
+      if (gapBehind === null) target = m.manage_max_s;
+      else {
+        const surplus = gapBehind - m.manage_gap_behind_s;
+        if (surplus <= 0) return 0.0;
+        target = Math.min(m.manage_max_s, surplus * m.manage_gain);
+      }
+      return Math.min(target, c.ease + m.manage_step_s);
+    }
+
+    _planRetirement(c) {
+      const t = this.t;
+      c.retireAt = null; c.retireKind = "";
+      let crashP = errorProb(c.d, this.m) * t.crash_share_of_errors;
+      if (c.lap === 0) crashP *= t.first_lap_crash_factor;
+      if (this.scLapsLeft === 0 && this.rng.random() < crashP) c.retireKind = "crash";
+      else if (this.rng.random() < 1 - Math.pow(c.d.team.reliability, 1 / t.laps)) c.retireKind = "mechanical";
+      if (c.retireKind) c.retireAt = (c.lap + this.rng.random()) * t.length_m;
+    }
+
+    _retire(c) {
+      const t = this.t, kind = c.retireKind, lap = c.lap + 1;
+      c.retireAt = null;
+      if (kind === "crash" && this.scLapsLeft > 0) return;
+      c.dnf = `${kind}, lap ${lap}`;
+      this.log(lap, `${c.d.code} retires (${kind})`);
+      let p;
+      if (kind === "crash") {
+        const near = this.cars.filter((o) => o !== c && !(o.dnf || o.finished) && o.pitLeft <= 0
+          && Math.abs(o.dist - c.dist) <= COLLISION_RANGE_M);
+        if (near.length && this.rng.random() < t.collision_prob) {
+          let other = near[0];
+          for (const o of near) if (Math.abs(o.dist - c.dist) < Math.abs(other.dist - c.dist)) other = o;
+          other.retireAt = null;
+          other.dnf = `collision, lap ${other.lap + 1}`;
+          this.log(lap, `${other.d.code} retires (collision with ${c.d.code})`);
+        }
+        p = t.sc_prob_after_crash * (c.lap === 0 ? t.first_lap_sc_factor : 1.0);
+      } else p = t.sc_prob_after_failure;
+      if (this.rng.random() < p) this._startSc(lap, kind === "crash" ? "crash" : "stopped car");
+    }
+
+    _leaderLap() {
+      const lap = this.leaderLaps;
+      if (lap >= this.t.laps) {
+        this.chequered = true;
+        this.log(lap, "Chequered flag");
+        return;
+      }
+      if (this.scLapsLeft > 0) {
+        this.scLapsLeft -= 1;
+        if (this.scLapsLeft === 0) {
+          this.log(lap, "Safety car in, racing resumes");
+          for (const car of this.cars) if (!(car.dnf || car.finished)) car.lapTarget = this._lapTarget(car);
+        }
+      } else if (lap > 1 && this.rng.random() < this.t.sc_prob_per_lap) this._startSc(lap, "incident");
+    }
+
+    _startSc(lap, why) {
+      if (this.scLapsLeft > 0 || this.chequered) return;
+      const weights = this.m.sc_laps_weights;
+      const keys = Object.keys(weights);
+      this.scLapsLeft = parseInt(this.rng.choices(keys, keys.map((k) => weights[k])), 10);
+      this.scCount += 1;
+      for (const car of this.cars) { car.scSeen = true; car.scCalled = false; }
+      this.log(lap, `Safety car (${why})`);
+    }
+
+    _aiPit(c) {
+      if (c.pendingPit || !c.auto) return;
+      const lapsLeft = this.t.laps - c.lap;
+      const nxt = c.plan.length > 1 + c.stops ? c.plan[1 + c.stops] : null;
+      if (this.scLapsLeft > 0 && !c.scCalled) {
+        c.scCalled = true;
+        const call = c.tyres.safetyCarCall(c.compound, c.tyreAge, c.lap, c.plan.slice(1 + c.stops), c.compoundsUsed);
+        if (call) {
+          const [comp, later] = call;
+          c.plan = c.plan.slice(0, 1 + c.stops).concat([[c.lap, comp]], later);
+          c.pendingPit = comp;
+          return;
+        }
+      }
+      if (nxt && c.lap >= nxt[0]) { c.pendingPit = nxt[1]; return; }
+      const comp = this.w.compounds[c.compound];
+      if (c.tyreWear > comp.cliff_lap + 3 && lapsLeft > 5) {
+        const option = c.tyres.restOfRace(lapsLeft, c.compoundsUsed);
+        if (option) {
+          const [, now, later] = option;
+          c.plan = c.plan.slice(0, 1 + c.stops).concat([[c.lap, now]], later.map(([n, k]) => [c.lap + n, k]));
+          c.pendingPit = now;
+        } else c.pendingPit = c.tyres.hardest;
+        return;
+      }
+      if (!nxt && c.compoundsUsed.size < 2 && lapsLeft <= 3) c.pendingPit = "S";
+    }
+
+    _pit(c) {
+      const m = this.m;
+      if (c.playerCall) {
+        // the pit wall chose the tyre: the engineer re-plans the rest of the race around it
+        const lapsLeft = this.t.laps - c.lap;
+        const option = c.tyres.restOfRace(lapsLeft, c.compoundsUsed, c.pendingPit);
+        const later = option ? option[2].map(([n, k]) => [c.lap + n, k]) : [];
+        c.plan = c.plan.slice(0, 1 + c.stops).concat([[c.lap, c.pendingPit]], later);
+        c.playerCall = false;
+      }
+      const loss = this.t.pit_loss_s * (this.scLapsLeft > 0 ? this.t.pit_loss_sc_factor : 1.0);
+      const base = m.pit_stationary_base_s;
+      let stationary = base + (1 - c.d.team.pit_crew) * m.pit_crew_spread_s + Math.abs(this.rng.gauss(0, m.pit_sigma_s));
+      if (this.rng.random() < m.pit_slow_prob) {
+        stationary += this.rng.uniform(m.pit_slow_min_s, m.pit_slow_max_s);
+        this.log(c.lap, `${c.d.code} slow stop`);
+      }
+      c.pitLeft = loss + stationary - base;
+      c.pitTotal = c.pitLeft;
+      this.log(c.lap, `${c.d.code} pits: ${c.compound}(${c.tyreAge}) -> ${c.pendingPit}, ${stationary.toFixed(1)}s stop`);
+      if (c.row !== null) c.row[7] = true;
+      c.pitOutLap = true;
+      c.compound = c.pendingPit;
+      c.compoundsUsed.add(c.compound);
+      c.tyreAge = 0;
+      c.tyreWear = 0.0;
+      c.stops += 1;
+      c.pendingPit = null;
+    }
+
+    // ---- live orders from the pit wall -------------------------------
+    /* Box at the end of the current lap for the given compound. */
+    orderPit(code, compound) {
+      const c = this.byCode[code];
+      if (!c || c.dnf || c.finished || !this.w.compounds[compound] || this.chequered) return false;
+      c.pendingPit = compound;
+      c.playerCall = true;
+      this.log(c.lap + 1, `[pit wall] ${code}: box this lap for ${compound}`);
+      return true;
+    }
+
+    cancelPit(code) {
+      const c = this.byCode[code];
+      if (!c || !c.pendingPit) return false;
+      c.pendingPit = null;
+      c.playerCall = false;
+      this.log(c.lap + 1, `[pit wall] ${code}: stay out`);
+      return true;
+    }
+
+    /* Running mode. "standard" hands pace management back to the driver. */
+    setMode(code, mode) {
+      const c = this.byCode[code];
+      if (!c || c.dnf || c.finished || !this.modes[mode] || mode === c.mode) return false;
+      if (this.scLapsLeft === 0 && c.pitLeft <= 0) {
+        c.lapTarget += this.modes[mode].pace_s - this.modes[c.mode].pace_s - (mode === "standard" ? 0 : c.ease);
+        c.cleanTarget += this.modes[mode].pace_s - this.modes[c.mode].pace_s - (mode === "standard" ? 0 : c.ease);
+      }
+      if (mode !== "standard") c.ease = 0.0;
+      c.mode = mode;
+      c.manual = mode !== "standard";
+      this.log(c.lap + 1, `[pit wall] ${code}: mode ${mode}`);
+      return true;
+    }
+
+    /* true: the engineer calls the stops; false: only the pit wall does. */
+    setAuto(code, on) {
+      const c = this.byCode[code];
+      if (!c) return false;
+      c.auto = !!on;
+      this.log(c.lap + 1, `[pit wall] ${code}: strategy ${on ? "engineer" : "manual"}`);
+      return true;
+    }
+
+    // ---- output ----------------------------------------------------
+    log(lap, text) { this.events.push([this.time, lap, text]); }
+
+    /* Everything a screen needs, in running order. */
+    snapshot() {
+      const order = this.runningOrder();
+      const L = this.t.length_m, leader = order[0];
+      const cars = order.map((c, i) => {
+        let gap = null, lapsDown = 0;
+        if (i > 0 && !c.dnf) {
+          if (c.finished && leader.finished) {
+            lapsDown = leader.lap - c.lap;
+            gap = c.finishT - leader.finishT;
+          } else {
+            const d = leader.dist - c.dist;
+            lapsDown = leader.finished ? leader.lap - c.lap : Math.floor(d / L);
+            gap = d / (L / c.lapTarget);
+          }
+        }
+        const comp = this.w.compounds[c.compound];
+        const n = c.lapTimes.length;
+        return {
+          code: c.d.code, num: c.d.num, team: c.d.team.name, player: c.d.player, pos: i + 1, grid: c.grid,
+          frac: ((c.dist % L) + L) % L / L, dist: c.dist, lap: c.lap, gap, lapsDown,
+          compound: c.compound, tyreAge: c.tyreAge, wear: c.tyreWear / comp.cliff_lap,
+          lapsToCliff: Math.max(0, (comp.cliff_lap - c.tyreWear) / (c.tyres.wearPerLap * this.modes[c.mode].wear)),
+          inPit: c.pitLeft > 0, pitLeft: c.pitLeft, pitTotal: c.pitTotal || 0, dnf: c.dnf, finished: c.finished,
+          last: n ? c.lapTimes[n - 1] : null, best: n > 1 ? Math.min(...c.lapTimes.slice(1)) : null,
+          stops: c.stops, mode: c.mode, manual: c.manual, auto: c.auto, energy: c.energy, fuel: c.fuel,
+          pendingPit: c.pendingPit, plan: c.plan, used: Array.from(c.compoundsUsed), ease: c.ease,
+          gapAhead: c.gapAhead === undefined ? null : c.gapAhead, gapBehind: c.gapBehind === undefined ? null : c.gapBehind,
+          aheadCode: c.aheadCode || null, behindCode: c.behindCode || null, overtakes: c.overtakes,
+          life: c.tyres.life,
+        };
+      });
+      return {
+        time: this.time, lap: Math.min(this.t.laps, this.leaderLaps + (this.chequered ? 0 : 1)), laps: this.t.laps,
+        sc: this.scLapsLeft > 0, scLapsLeft: this.scLapsLeft, chequered: this.chequered, over: this.over,
+        tyreSeverity: this.tyreSeverity, cars,
+      };
+    }
+
+    results() {
+      const order = this.runningOrder();
+      const winner = order[0];
+      return order.map((c, i) => ({
+        pos: i + 1, code: c.d.code, team: c.d.team.name, dnf: c.dnf, laps: c.lap, grid: c.grid,
+        gapS: (!c.dnf && c.lap === winner.lap) ? c.finishT - winner.finishT : null,
+        lapsDown: winner.lap - c.lap, time: c.finishT, stops: c.stops, overtakes: c.overtakes,
+        best: c.lapTimes.length > 1 ? Math.min(...c.lapTimes.slice(1)) : null,
+        twoCompounds: c.compoundsUsed.size >= 2 || !!c.dnf,
+      }));
+    }
+  }
+
+  return { Race, Tyres, RNG, makeWorld, tyreTime };
+});

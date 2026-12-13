@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pit Wall · 示範大獎賽</title>
+<meta name="claude:search" content="賽車經理遊戲嘅比賽畫面原型。玩家以 Aurora 車隊領隊身份，喺 2D 賽道睇住 22 架虛構賽車比賽，可以暫停、加速，並即時叫兩位車手入站換胎或者改跑法。深色維修區控制台風格，有時序表、賽道圖、差距走勢同事件紀錄。Pit wall race manager prototype, motorsport strategy sim.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=Noto+Sans+HK:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0E13;--panel:#12161D;--line:#252B36;--soft:#181D26;--text:#E8ECF2;--mute:#9AA4B2;--dim:#7C8796;--acc:#FF8A1F;--accText:#1A0E00;--green:#3DD68C;--amber:#FFB020;--red:#FF5C5C}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter','Noto Sans HK',system-ui,sans-serif;font-size:13px;font-variant-numeric:tabular-nums}
+button{font-family:inherit;cursor:pointer;color:inherit}
+.num{font-family:'Barlow Condensed','Inter',sans-serif}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.ttl{font-weight:600}
+.mute{color:var(--mute)}
+#app{max-width:1440px;margin:0 auto;padding:10px;display:flex;flex-direction:column;gap:10px}
+#cols{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"track" "side" "timing" "feed"}
+@media(min-width:1100px){#app{padding:14px 16px;gap:12px}#cols{gap:12px;grid-template-columns:290px minmax(0,1fr) 352px;grid-template-areas:"timing track side" "timing feed side"}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 12px}
+#lapNow{font-weight:700;font-size:28px;letter-spacing:.5px}
+#flag{display:flex;align-items:center;gap:8px;border-radius:6px;padding:5px 10px;font-weight:500}
+#flag i{width:8px;height:8px;border-radius:50%;background:currentColor}
+#speed{margin-left:auto;display:flex;align-items:center;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px}
+#speed button{height:32px;min-width:38px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--mute);font:600 16px 'Barlow Condensed',sans-serif}
+#speed button.on{background:var(--acc);color:var(--accText);font-weight:700}
+</style>
+<header class="panel">
+  <div style="display:flex;flex-direction:column;line-height:1.25">
+    <span class="ttl" style="font-size:14px">示範大獎賽 · 正賽</span>
+    <span class="mute" style="font-size:12px">Aurora Racing 維修區</span>
+  </div>
+  <div style="display:flex;align-items:baseline;gap:6px"><span id="lapNow" class="num">1</span><span class="num mute" style="font-size:18px">/ <span id="lapAll">57</span> 圈</span></div>
+  <div id="flag"><i></i><span id="flagText">等候起步</span></div>
+  <div id="speed" role="group" aria-label="比賽速度">
+    <button id="pause" aria-label="暫停或繼續">❚❚</button>
+    <button data-x="1">1×</button><button data-x="4">4×</button><button data-x="10" class="on">10×</button><button data-x="30">30×</button><button data-x="90">90×</button>
+  </div>
+</header>
+
+<div id="cols">
+
+<style>
+#trackBox{grid-area:track;padding:10px 12px;display:flex;flex-direction:column;min-width:0}
+#track{width:100%;height:auto;max-height:52vh}
+#track text{font-family:'Barlow Condensed',sans-serif}
+</style>
+<section id="trackBox" class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <span class="ttl">賽道</span>
+    <span class="mute" style="font-size:12px;display:flex;gap:12px;align-items:center"><span style="display:flex;align-items:center;gap:5px"><span style="width:10px;height:10px;border-radius:50%;background:var(--acc);outline:2px solid var(--text)"></span>你嘅車手</span><span id="clock" class="num" style="font-size:15px"></span></span>
+  </div>
+  <svg id="track" viewBox="0 0 760 470" role="img" aria-label="賽道地圖，顯示各車位置">
+    <path d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#1E242E" stroke-width="30" stroke-linejoin="round"/>
+    <path id="line" d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#3A4250" stroke-width="18" stroke-linejoin="round"/>
+    <path d="M170 116 H520" stroke="#56606F" stroke-width="2" stroke-dasharray="3 5"/>
+    <line x1="150" y1="72" x2="150" y2="108" stroke="#E8ECF2" stroke-width="3"/>
+    <g fill="#7C8796" font-size="14"><text x="140" y="60">起點</text><text x="300" y="138">維修通道</text></g>
+    <g id="dots"></g>
+  </svg>
+</section>
+
+<style>
+#side{grid-area:side;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+#who{display:flex;gap:6px}
+#who button{flex:1;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--soft);text-align:left}
+#who button.on{border-color:var(--acc)}
+#who .n{width:36px;height:36px;border-radius:8px;background:#3A4250;color:var(--text);display:flex;align-items:center;justify-content:center;font:700 20px 'Barlow Condensed',sans-serif}
+#who button.on .n{background:var(--acc);color:var(--accText)}
+.stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat div{background:var(--soft);border-radius:8px;padding:7px 9px}
+.stat small{display:block;font-size:11px;color:var(--dim)}
+.stat b{font:500 18px 'Barlow Condensed',sans-serif}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:6px;border-radius:3px;background:var(--mute)}
+.lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:4px}
+.lbl b{color:var(--text);font-weight:500}
+.seg{display:grid;gap:2px;background:var(--bg);border-radius:8px;padding:2px}
+.seg button{height:38px;border:0;border-radius:6px;background:transparent;color:var(--mute);font-size:13px}
+.seg button.on{background:var(--line);color:var(--text)}
+.tyre{width:22px;height:22px;border-radius:50%;border:2px solid currentColor;display:inline-flex;align-items:center;justify-content:center;font:700 12px 'Barlow Condensed',sans-serif;flex:none}
+#box{height:46px;border:0;border-radius:8px;background:var(--acc);color:var(--accText);font-weight:600;font-size:15px}
+#box.wait{background:transparent;border:1px solid var(--acc);color:var(--acc)}
+#box:disabled{opacity:.4;cursor:default}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--soft);border-radius:8px;padding:8px 10px}
+.sw button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--mute)}
+.sw button.on{border-color:var(--green);color:var(--green)}
+.note{font-size:12px;color:var(--mute);line-height:1.5}
+/* fixed heights: buttons must not move under the finger when the text changes */
+#plan{min-height:64px}#modeNote,#compNote,#boxNote,#rule{min-height:36px}#rule.off{visibility:hidden}
+.warn{color:var(--amber)}
+</style>
+<aside id="side" aria-label="車手狀態同指令">
+  <div class="panel card">
+    <div id="who"></div>
+    <div class="stat">
+      <div><small>名次</small><b id="sPos">–</b></div>
+      <div><small>前車</small><b id="sAhead">–</b></div>
+      <div><small>後車</small><b id="sBehind">–</b></div>
+      <div><small>上一圈</small><b id="sLast">–</b></div>
+      <div><small>最快圈</small><b id="sBest">–</b></div>
+      <div><small>進站</small><b id="sStops">0</b></div>
+    </div>
+    <div><div class="lbl"><span id="tyreLbl">輪胎</span><b id="tyreVal"></b></div><div class="bar"><i id="tyreBar"></i></div></div>
+    <div><div class="lbl"><span>電池能量</span><b id="enVal"></b></div><div class="bar"><i id="enBar" style="background:var(--green)"></i></div></div>
+    <div><div class="lbl"><span>燃油</span><b id="fuVal"></b></div><div class="bar"><i id="fuBar"></i></div></div>
+  </div>
+
+  <div class="panel card">
+    <span class="ttl">策略</span>
+    <div id="plan" style="background:var(--soft);border:1px solid var(--acc);border-radius:8px;padding:8px 10px;line-height:1.6"></div>
+    <div class="sw"><span>由工程師叫入站<br><span class="mute" style="font-size:12px" id="autoNote"></span></span><button id="auto"></button></div>
+    <div id="rule" class="note warn off">未用過第二種輪胎。規則要求正賽最少用兩種。</div>
+  </div>
+
+  <div class="panel card">
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="mute" style="width:34px;font-size:12px">跑法</span>
+      <div id="modes" class="seg" role="group" aria-label="跑法" style="flex:1;grid-template-columns:repeat(4,minmax(0,1fr))">
+        <button data-m="conserve">保胎</button><button data-m="standard">標準</button><button data-m="push">推進</button><button data-m="attack">攻擊</button>
+      </div>
+    </div>
+    <div id="modeNote" class="note"></div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="mute" style="width:34px;font-size:12px">換胎</span>
+      <div id="comps" class="seg" role="group" aria-label="入站換邊種胎" style="flex:1;grid-template-columns:repeat(3,minmax(0,1fr))">
+        <button data-c="S">軟胎</button><button data-c="M">中胎</button><button data-c="H">硬胎</button>
+      </div>
+    </div>
+    <div id="compNote" class="note"></div>
+    <button id="box">本圈入站</button>
+    <div id="boxNote" class="note"></div>
+  </div>
+</aside>
+
+<style>
+#timing{grid-area:timing;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.trow{display:grid;grid-template-columns:20px 4px 40px minmax(0,1fr) 22px 24px;gap:8px;align-items:center;height:26px;padding:0 12px}
+.trow.me{background:rgba(255,138,31,.12)}
+.trow.me .c{color:#FFB066;font-weight:700}
+.trow.out{opacity:.45}
+.trow .p,.trow .a{font:600 15px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.trow .a{text-align:right;font-weight:500}
+.trow .c{font:500 16px 'Barlow Condensed',sans-serif;letter-spacing:.5px}
+.trow .g{text-align:right;font:500 15px 'Barlow Condensed',sans-serif}
+.trow .tb{width:4px;height:16px;border-radius:2px}
+.trow .tyre{width:18px;height:18px;font-size:11px}
+#gapMode{display:flex;gap:2px;background:var(--bg);border-radius:6px;padding:2px;font-size:12px}
+#gapMode button{border:0;background:transparent;color:var(--mute);border-radius:4px;padding:4px 8px}
+#gapMode button.on{background:var(--line);color:var(--text)}
+</style>
+<section id="timing" class="panel" aria-label="時序表">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 12px 8px">
+    <span class="ttl">時序表</span>
+    <div id="gapMode"><button data-g="lead" class="on">與領先</button><button data-g="int">與前車</button></div>
+  </div>
+  <div class="trow" style="height:auto;padding-bottom:6px;font-size:11px;color:var(--dim)"><span>位</span><span></span><span>車手</span><span style="text-align:right">差距</span><span>胎</span><span style="text-align:right">圈</span></div>
+  <div id="rows"></div>
+</section>
+
+<style>
+#feedBox{grid-area:feed;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:700px){#feedBox{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}}
+#feed{display:flex;flex-direction:column;gap:7px;line-height:1.45;max-height:210px;overflow:auto}
+#feed div{display:grid;grid-template-columns:34px minmax(0,1fr);gap:8px}
+#feed .l{font:500 14px 'Barlow Condensed',sans-serif;color:var(--dim)}
+#feed .mine{color:#FFB066}
+#feed .big{color:var(--amber);font-weight:500}
+#feed .o{color:var(--mute)}
+</style>
+<section id="feedBox">
+  <div class="panel card" style="gap:6px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span class="ttl"><span id="gapWho"></span> 前後差距 · 近 12 圈</span><span class="mute" style="font-size:12px">秒</span></div>
+    <svg id="gapChart" viewBox="0 0 320 130" role="img" aria-label="同前車、後車差距走勢" style="width:100%"></svg>
+    <div class="mute" style="display:flex;gap:16px;font-size:12px">
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:14px;height:3px;background:var(--acc);border-radius:2px"></span>前車 <b id="gA" style="color:var(--text);font-weight:500"></b></span>
+      <span style="display:flex;align-items:center;gap:6px"><span style="width:14px;border-top:2px dashed #A855F7"></span>後車 <b id="gB" style="color:var(--text);font-weight:500"></b></span>
+    </div>
+  </div>
+  <div class="panel card" style="gap:8px"><span class="ttl">事件</span><div id="feed"></div></div>
+</section>
+
+</div>
+
+<p class="note" style="margin:0 4px">原型。車隊、車手同賽道全部虛構。比賽數值按 71 場真實比賽嘅公開數據校準；未有天氣、排位賽、賽車調校同罰則。<span id="seed"></span></p>
+</div>
+
+<style>
+#veil{position:fixed;inset:0;z-index:20;background:rgba(11,14,19,.86);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#veil[hidden]{display:none}
+#dlg{max-width:520px;width:100%;padding:20px;display:flex;flex-direction:column;gap:14px;max-height:100%;overflow:auto}
+#dlg h1{margin:0;font-size:20px}
+#dlg p{margin:0;line-height:1.6;color:var(--mute)}
+#dlg ul{margin:0;padding-left:18px;line-height:1.7;color:var(--mute)}
+#go{height:48px;border:0;border-radius:8px;background:var(--acc);color:var(--accText);font-weight:600;font-size:16px}
+#res{display:flex;flex-direction:column}
+#res .trow{grid-template-columns:22px 4px 44px minmax(0,1fr) 40px}
+</style>
+<div id="veil"><div id="dlg" class="panel">
+  <h1 id="dTitle">示範大獎賽 · 正賽</h1>
+  <div id="dBody">
+    <p>你係 Aurora Racing 嘅領隊，負責 <b style="color:var(--text)">27 號 CHE</b> 同 <b style="color:var(--text)">8 號 FEL</b>。</p>
+    <ul>
+      <li>右上角可以暫停同轉速度。</li>
+      <li>揀車手，再改<b style="color:var(--text)">跑法</b>或者叫佢<b style="color:var(--text)">本圈入站</b>。</li>
+      <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
+      <li>安全車出動時入站，蝕嘅時間少啲，但會失位。</li>
+    </ul>
+    <p id="gridLine" style="margin-top:10px"></p>
+  </div>
+  <div id="res" hidden></div>
+  <button id="go">開始比賽</button>
+</div></div>
+
+<script>/*__ENGINE__*/</script>
+<script>
+const WORLD_RAW = /*__WORLD__*/null;
+const TEAM = {Aurora:'#FF8A1F',Vortex:'#3B82F6',Helix:'#10B981',Kestrel:'#E11D48',Meridian:'#A855F7',Titan:'#EAB308',Nova:'#06B6D4',Orion:'#F472B6',Falcon:'#94A3B8',Zenith:'#84CC16',Cobalt:'#6366F1'};
+const TYRE = {S:'#FF5C5C',M:'#F5C518',H:'#E8ECF2'};
+const TNAME = {S:'軟胎',M:'中胎',H:'硬胎'};
+const MNAME = {conserve:'保胎',standard:'標準',push:'推進',attack:'攻擊'};
+const NAMES = {CHE:'陳家朗',FEL:'馮樂賢'};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const lapFmt = (t) => t == null ? '–' : Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0');
+const clockFmt = (t) => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0'); };
+const tyreDot = (k) => `<span class="tyre" style="color:${TYRE[k]}">${k}</span>`;
+
+const world = PitwallEngine.makeWorld(WORLD_RAW);
+const mine = world.drivers.filter((d) => d.player).map((d) => d.code);
+let race, snap, sel = mine[0], speed = 10, paused = true, started = false, acc = 0, lastT = 0, seenEvents = 0;
+let gapMode = 'lead', pickComp = {}, pickStint = {}, hist = {}, lastLap = {}, lastTable = 0, finishedShown = false;
+
+// ---- track -----------------------------------------------------------
+const line = $('line'), LEN = line.getTotalLength(), dots = $('dots'), NS = 'http://www.w3.org/2000/svg';
+const dotEl = {};
+function makeDots() {
+  dots.innerHTML = '';
+  const sc = document.createElementNS(NS, 'g');
+  sc.id = 'scCar'; sc.setAttribute('visibility', 'hidden');
+  sc.innerHTML = '<circle r="8" fill="#FFB020" stroke="#0B0E13" stroke-width="2"/><text y="4" text-anchor="middle" font-size="10" font-weight="700" fill="#1A0E00">SC</text>';
+  dots.appendChild(sc);
+  const cars = race.cars.slice().sort((a, b) => a.d.player - b.d.player);
+  for (const c of cars) {
+    const g = document.createElementNS(NS, 'g');
+    const me = c.d.player;
+    g.innerHTML = `<circle r="${me ? 11 : 7}" fill="${TEAM[c.d.team.name] || '#888'}" stroke="${me ? '#E8ECF2' : '#0B0E13'}" stroke-width="${me ? 2.5 : 2}"/>`
+      + (me ? `<text y="5" text-anchor="middle" font-size="13" font-weight="700" fill="#1A0E00">${c.d.num}</text>` : '');
+    dots.appendChild(g);
+    dotEl[c.d.code] = g;
+  }
+}
+function drawTrack() {
+  let leader = null;
+  for (const c of snap.cars) {
+    const g = dotEl[c.code];
+    if (c.dnf) { g.setAttribute('visibility', 'hidden'); continue; }
+    let x, y;
+    if (c.inPit && c.pitTotal > 0) {
+      x = 175 + 340 * (1 - c.pitLeft / c.pitTotal); y = 116;
+    } else {
+      const p = line.getPointAtLength((c.finished ? 0 : c.frac) * LEN);
+      x = p.x; y = p.y;
+    }
+    g.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    if (!leader && !c.inPit && !c.finished) leader = c;
+  }
+  const sc = $('scCar');
+  if (snap.sc && leader) {
+    const p = line.getPointAtLength(((leader.frac + 0.012) % 1) * LEN);
+    sc.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`);
+    sc.setAttribute('visibility', 'visible');
+  } else sc.setAttribute('visibility', 'hidden');
+}
+
+// ---- header ----------------------------------------------------------
+function drawHeader() {
+  $('lapNow').textContent = snap.lap;
+  $('lapAll').textContent = snap.laps;
+  $('clock').textContent = clockFmt(snap.time);
+  const f = $('flag');
+  let text = '綠旗', col = 'var(--green)', bg = 'rgba(61,214,140,.12)';
+  if (!started) { text = '等候起步'; col = 'var(--mute)'; bg = 'var(--soft)'; }
+  else if (snap.over) { text = '比賽完結'; col = 'var(--text)'; bg = 'var(--line)'; }
+  else if (snap.chequered) { text = '方格旗'; col = 'var(--text)'; bg = 'var(--line)'; }
+  else if (snap.sc) { text = '安全車 · 仲有約 ' + snap.scLapsLeft + ' 圈'; col = 'var(--amber)'; bg = 'rgba(255,176,32,.14)'; }
+  f.style.color = col; f.style.background = bg; $('flagText').textContent = text;
+  $('pause').textContent = paused ? '▶' : '❚❚';
+  $('pause').classList.toggle('on', paused && started);
+}
+
+// ---- timing ----------------------------------------------------------
+function gapText(c, i) {
+  if (c.dnf) return ['退賽', 'var(--dim)'];
+  if (c.inPit) return ['入站', 'var(--amber)'];
+  if (i === 0) return ['領先', 'var(--text)'];
+  if (gapMode === 'int') {
+    const a = snap.cars[i - 1];
+    if (a.dnf) return ['', ''];
+    if (c.finished && a.finished && c.lap === a.lap) return ['+' + (c.gap - (a.gap || 0)).toFixed(1), 'var(--text)'];
+    const d = (a.dist - c.dist);
+    if (d >= world.track.length_m) return ['+' + Math.floor(d / world.track.length_m) + ' 圈', 'var(--mute)'];
+    return ['+' + Math.max(0, c.gap - (a.gap || 0)).toFixed(1), 'var(--text)'];
+  }
+  if (c.lapsDown >= 1) return ['+' + c.lapsDown + ' 圈', 'var(--mute)'];
+  return ['+' + Math.max(0, c.gap).toFixed(1), 'var(--text)'];
+}
+function drawTiming() {
+  $('rows').innerHTML = snap.cars.map((c, i) => {
+    const [g, gc] = gapText(c, i);
+    return `<div class="trow${c.player ? ' me' : ''}${c.dnf ? ' out' : ''}"><span class="p">${c.dnf ? '' : i + 1}</span><span class="tb" style="background:${TEAM[c.team]}"></span><span class="c">${c.code}</span><span class="g" style="color:${gc}">${g}</span>${tyreDot(c.compound)}<span class="a">${c.tyreAge}</span></div>`;
+  }).join('');
+}
+
+// ---- driver panel ----------------------------------------------------
+function car(code) { return snap.cars.find((c) => c.code === code); }
+function planText(c) {
+  const parts = ['起步 ' + tyreDot(c.plan[0])];
+  c.plan.slice(1).forEach(([lap, k], i) => {
+    const done = i < c.stops;
+    parts.push(`<span style="${done ? 'color:var(--dim)' : ''}">第 ${lap} 圈換 ${tyreDot(k)}${done ? ' ✓' : ''}</span>`);
+  });
+  const n = c.plan.length - 1;
+  return `<b style="font-weight:600">${n === 0 ? '不停站' : n === 1 ? '一停' : n === 2 ? '兩停' : n + ' 停'}</b>　` + parts.join(' → ');
+}
+function drawSide() {
+  $('who').innerHTML = mine.map((code) => {
+    const c = car(code);
+    const st = c.dnf ? '退賽' : c.finished ? '完賽 · 第 ' + c.pos + ' 位' : '第 ' + c.pos + ' 位';
+    return `<button data-code="${code}" class="${code === sel ? 'on' : ''}"><span class="n">${c.num}</span><span><b style="font-weight:600">${code} ${NAMES[code] || ''}</b><br><span class="mute" style="font-size:12px">${st}</span></span></button>`;
+  }).join('');
+  const c = car(sel), live = !c.dnf && !c.finished;
+  $('sPos').textContent = c.dnf ? '退賽' : 'P' + c.pos;
+  $('sAhead').textContent = c.gapAhead == null || !live ? '–' : (c.aheadCode || '') + ' ' + c.gapAhead.toFixed(1);
+  $('sBehind').textContent = c.gapBehind == null || !live ? '–' : (c.behindCode || '') + ' ' + c.gapBehind.toFixed(1);
+  $('sLast').textContent = lapFmt(c.last);
+  $('sBest').textContent = lapFmt(c.best);
+  $('sStops').textContent = c.stops;
+  const w = Math.min(1.25, c.wear);
+  $('tyreLbl').innerHTML = `${TNAME[c.compound]} · 已跑 ${c.tyreAge} 圈`;
+  $('tyreVal').textContent = c.wear >= 1 ? '已過極限，圈速急跌' : '約 ' + Math.floor(c.lapsToCliff) + ' 圈後急跌';
+  $('tyreBar').style.width = Math.min(100, w * 100) + '%';
+  $('tyreBar').style.background = c.wear >= 1 ? 'var(--red)' : c.wear > 0.8 ? 'var(--amber)' : TYRE[c.compound];
+  $('enVal').textContent = Math.round(c.energy) + '%';
+  $('enBar').style.width = c.energy + '%';
+  $('enBar').style.background = c.energy <= 5 ? 'var(--red)' : 'var(--green)';
+  $('fuVal').textContent = c.fuel.toFixed(0) + ' kg';
+  $('fuBar').style.width = (c.fuel / world.track.fuel_start_kg * 100) + '%';
+
+  $('plan').innerHTML = planText(c);
+  $('auto').textContent = c.auto ? '開' : '關';
+  $('auto').classList.toggle('on', c.auto);
+  $('autoNote').textContent = c.auto ? '按計劃同安全車情況自動入站' : '只有你叫先會入站';
+  const stopsLeft = c.plan.length - 1 - c.stops;
+  $('rule').classList.toggle('off', !(live && c.used.length < 2 && (!c.auto || stopsLeft <= 0) && !c.pendingPit));
+
+  for (const b of $('modes').children) b.classList.toggle('on', b.dataset.m === c.mode);
+  const md = world.modes[c.mode];
+  $('modeNote').textContent = c.mode === 'standard'
+    ? '標準：車手自己判斷，前後冇車時會收油保胎' + (c.ease > 0 ? '（而家每圈收約 ' + c.ease.toFixed(1) + ' 秒）。' : '。')
+    : `${MNAME[c.mode]}：每圈${md.pace_s < 0 ? '快' : '慢'}約 ${Math.abs(md.pace_s).toFixed(2)} 秒，輪胎耗損 ${md.wear > 1 ? '+' : '−'}${Math.round(Math.abs(md.wear - 1) * 100)}%，電池每圈 ${md.energy > 0 ? '+' : ''}${md.energy}%。` + (c.energy <= 3 && md.pace_s < 0 ? ' 電池用盡，催谷無效。' : '');
+  if (pickStint[sel] !== c.stops) { pickStint[sel] = c.stops; pickComp[sel] = null; }   // a new stint: forget the last choice
+  if (!pickComp[sel]) {
+    const nxt = c.plan[1 + c.stops];
+    const left0 = snap.laps - c.lap - 1;
+    pickComp[sel] = nxt ? nxt[1] : (['H', 'M', 'S'].find((k) => c.life[k] >= left0 && (c.used.length > 1 || !c.used.includes(k))) || 'H');
+  }
+  for (const b of $('comps').children) b.classList.toggle('on', b.dataset.c === pickComp[sel]);
+  const left = snap.laps - c.lap - 1;
+  const life = c.life[pickComp[sel]];
+  $('compNote').textContent = `${TNAME[pickComp[sel]]}喺呢部車大約用到 ${life} 圈；入站後仲有 ${Math.max(0, left)} 圈` + (life < left ? '，要再入一次站。' : '，可以跑到完。');
+  const box = $('box');
+  box.disabled = !live || c.inPit || snap.chequered;
+  box.classList.toggle('wait', !!c.pendingPit);
+  box.textContent = c.inPit ? '入站中…' : c.pendingPit ? `已通知：過線入站換${TNAME[c.pendingPit]} · 撳一下取消` : '本圈入站';
+  $('boxNote').textContent = snap.sc ? '安全車期間：入站蝕約 ' + (world.track.pit_loss_s * world.track.pit_loss_sc_factor).toFixed(0) + ' 秒嘅賽道位置，但全場拉埋咗，容易失位。'
+    : '正常入站大約蝕 ' + (world.track.pit_loss_s + 0).toFixed(0) + ' 秒。指令喺車手過起點線時執行。';
+}
+
+// ---- gap chart -------------------------------------------------------
+function recordGaps() {
+  for (const code of mine) {
+    const c = car(code);
+    if (c.lap !== lastLap[code]) {
+      lastLap[code] = c.lap;
+      if (c.lap > 0 && !c.dnf) (hist[code] = hist[code] || []).push([c.lap, c.gapAhead, c.gapBehind]);
+    }
+  }
+}
+function drawGaps() {
+  $('gapWho').textContent = sel;
+  const h = (hist[sel] || []).slice(-12);
+  const svg = $('gapChart');
+  const top = 5, X0 = 26, X1 = 314, Y0 = 12, Y1 = 104;
+  const y = (v) => Y1 - (Math.min(v, top) / top) * (Y1 - Y0);
+  let s = '';
+  for (const v of [0, 1, 2.5, 5]) s += `<line x1="${X0}" y1="${y(v)}" x2="${X1}" y2="${y(v)}" stroke="${v === 1 ? '#3DD68C' : '#252B36'}" stroke-width="1" ${v === 1 ? 'stroke-dasharray="4 4"' : ''}/><text x="2" y="${y(v) + 4}" fill="#7C8796" font-size="11" font-family="Barlow Condensed,sans-serif">${v === 5 ? '5+' : v}</text>`;
+  if (h.length > 1) {
+    const x = (i) => X0 + (X1 - X0) * i / (h.length - 1);
+    const pts = (k) => h.map((r, i) => r[k] == null ? null : x(i).toFixed(1) + ',' + y(Math.max(0, r[k])).toFixed(1)).filter(Boolean).join(' ');
+    s += `<polyline points="${pts(1)}" fill="none" stroke="#FF8A1F" stroke-width="2.5"/><polyline points="${pts(2)}" fill="none" stroke="#A855F7" stroke-width="2" stroke-dasharray="5 4"/>`;
+    s += `<text x="${X0}" y="124" fill="#7C8796" font-size="11" font-family="Barlow Condensed,sans-serif">第 ${h[0][0]} 圈</text><text x="${X1}" y="124" text-anchor="end" fill="#7C8796" font-size="11" font-family="Barlow Condensed,sans-serif">第 ${h[h.length - 1][0]} 圈</text>`;
+  } else s += `<text x="170" y="64" text-anchor="middle" fill="#7C8796" font-size="13" font-family="Noto Sans HK,sans-serif">跑完兩圈之後顯示</text>`;
+  svg.innerHTML = s;
+  const c = car(sel);
+  $('gA').textContent = c.gapAhead == null ? '–' : (c.aheadCode || '') + ' ' + c.gapAhead.toFixed(1);
+  $('gB').textContent = c.gapBehind == null ? '–' : (c.behindCode || '') + ' ' + c.gapBehind.toFixed(1);
+}
+
+// ---- events ----------------------------------------------------------
+const WHY = {crash:'撞車', mechanical:'機械故障', 'stopped car':'有車停喺賽道', incident:'賽道事故'};
+function translate(text) {
+  let m;
+  if ((m = text.match(/^(\w+) passes (\w+)$/))) return [`${m[1]} 超越 ${m[2]}`, [m[1], m[2]], ''];
+  if ((m = text.match(/^(\w+) pits: (\w)\((\d+)\) -> (\w), ([\d.]+)s stop$/))) return [`${m[1]} 入站：${TNAME[m[2]]}（${m[3]} 圈）→ ${TNAME[m[4]]}，停 ${m[5]} 秒`, [m[1]], ''];
+  if ((m = text.match(/^(\w+) slow stop$/))) return [`${m[1]} 進站出咗問題，慢咗`, [m[1]], ''];
+  if ((m = text.match(/^(\w+) mistake, loses ([\d.]+)s$/))) return [`${m[1]} 失誤，蝕咗 ${m[2]} 秒`, [m[1]], 'minor'];
+  if ((m = text.match(/^(\w+) retires \(collision with (\w+)\)$/))) return [`${m[1]} 被 ${m[2]} 撞到，退賽`, [m[1]], 'big'];
+  if ((m = text.match(/^(\w+) retires \((.+)\)$/))) return [`${m[1]} 退賽（${WHY[m[2]] || m[2]}）`, [m[1]], 'big'];
+  if ((m = text.match(/^Safety car \((.+)\)$/))) return [`安全車出動（${WHY[m[1]] || m[1]}）`, [], 'big'];
+  if (text === 'Safety car in, racing resumes') return ['安全車返回維修站，比賽重開', [], 'big'];
+  if (text === 'Chequered flag') return ['方格旗！', [], 'big'];
+  if ((m = text.match(/^\[pit wall\] (\w+): box this lap for (\w)$/))) return [`維修牆 → ${m[1]}：本圈入站，換${TNAME[m[2]]}`, [m[1]], ''];
+  if ((m = text.match(/^\[pit wall\] (\w+): stay out$/))) return [`維修牆 → ${m[1]}：取消入站，留喺賽道`, [m[1]], ''];
+  if ((m = text.match(/^\[pit wall\] (\w+): mode (\w+)$/))) return [`維修牆 → ${m[1]}：跑法改為${MNAME[m[2]]}`, [m[1]], ''];
+  if ((m = text.match(/^\[pit wall\] (\w+): strategy (\w+)$/))) return [`維修牆 → ${m[1]}：${m[2] === 'engineer' ? '交返畀工程師叫入站' : '改為自己叫入站'}`, [m[1]], ''];
+  if (text.startsWith('Grid: ')) return ['起步排位：' + text.slice(6).split(' ').slice(0, 6).join(' ') + ' …', [], 'o'];
+  return [text, [], 'o'];
+}
+function drawFeed() {
+  const ev = race.events;
+  if (ev.length === seenEvents) return;
+  const feed = $('feed');
+  let html = '';
+  for (let i = seenEvents; i < ev.length; i++) {
+    const [, lap, text] = ev[i];
+    const [t, who, kind] = translate(text);
+    const isMine = who.some((w) => mine.includes(w));
+    if (kind === 'minor' && !isMine) continue;
+    const cls = kind === 'big' ? 'big' : isMine ? 'mine' : 'o';
+    html = `<div><span class="l">L${lap}</span><span class="${cls}">${esc(t)}</span></div>` + html;
+  }
+  seenEvents = ev.length;
+  feed.insertAdjacentHTML('afterbegin', html);
+  while (feed.children.length > 60) feed.lastChild.remove();
+}
+
+// ---- results ---------------------------------------------------------
+function showResults() {
+  finishedShown = true;
+  const res = race.results();
+  $('dTitle').textContent = '比賽完結';
+  const m = res.filter((r) => mine.includes(r.code)).map((r) => `${r.code} ${r.dnf ? '退賽' : '第 ' + r.pos + ' 位（起步第 ' + r.grid + '）'}`).join('　');
+  $('dBody').innerHTML = `<p>冠軍：<b style="color:var(--text)">${res[0].code}</b>（${res[0].team}）。你嘅車手：<b style="color:var(--text)">${m}</b></p>`
+    + (res.some((r) => mine.includes(r.code) && !r.twoCompounds) ? '<p class="warn">你有車手冇用到兩種輪胎，現實會被取消資格。</p>' : '');
+  $('res').hidden = false;
+  $('res').innerHTML = res.map((r) => {
+    const g = r.dnf ? '退賽' : r.pos === 1 ? clockFmt(r.time) : r.lapsDown > 0 ? '+' + r.lapsDown + ' 圈' : '+' + r.gapS.toFixed(1);
+    return `<div class="trow${mine.includes(r.code) ? ' me' : ''}${r.dnf ? ' out' : ''}"><span class="p">${r.dnf ? '' : r.pos}</span><span class="tb" style="background:${TEAM[r.team]}"></span><span class="c">${r.code}</span><span class="g">${g}</span><span class="a">${r.stops} 停</span></div>`;
+  }).join('');
+  $('go').textContent = '再玩一場';
+  $('veil').hidden = false;
+}
+
+// ---- loop ------------------------------------------------------------
+function drawAll(force) {
+  snap = race.snapshot();
+  recordGaps();
+  drawTrack();
+  const now = performance.now();
+  if (force || now - lastTable > 200) {
+    lastTable = now;
+    drawHeader(); drawTiming(); drawSide(); drawGaps(); drawFeed();
+  }
+  if (snap.over && !finishedShown) { drawHeader(); showResults(); }
+}
+function frame(t) {
+  const real = Math.min(0.1, (t - lastT) / 1000);
+  lastT = t;
+  if (started && !paused && !race.over) {
+    acc += real * speed;
+    let n = Math.min(1500, Math.floor(acc / race.dt));
+    acc -= n * race.dt;
+    while (n-- > 0 && !race.step()) { /* run */ }
+    drawAll(false);
+  } else if (started && race.over && !finishedShown) drawAll(true);
+  requestAnimationFrame(frame);
+}
+function newRace() {
+  const seed = (Date.now() % 1000000) + 1;
+  race = new PitwallEngine.Race(world, seed, 0.1);
+  seenEvents = 0; hist = {}; lastLap = {}; pickComp = {}; pickStint = {}; finishedShown = false; acc = 0; started = false; paused = true;
+  $('feed').innerHTML = '';
+  $('seed').textContent = ' 比賽編號 ' + seed + '。';
+  makeDots();
+  drawAll(true);
+  const g = mine.map((code) => { const c = car(code); return `${code} 第 ${c.grid} 位起步（${TNAME[c.compound]}）`; }).join('，');
+  const sev = snap.tyreSeverity;
+  const el = $('gridLine');
+  if (el) el.innerHTML = `排位結果：<b style="color:var(--text)">${g}</b>。<br>今場輪胎損耗：<b style="color:var(--text)">${sev > 1.15 ? '偏高，多數要兩停' : sev < 0.87 ? '偏低，一停為主' : '正常'}</b>。`;
+}
+
+// ---- controls --------------------------------------------------------
+$('speed').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.id === 'pause') { if (started) paused = !paused; }
+  else {
+    speed = +b.dataset.x;
+    for (const x of $('speed').querySelectorAll('[data-x]')) x.classList.toggle('on', x === b);
+    if (started) paused = false;
+  }
+  drawAll(true);
+});
+$('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code; drawAll(true); } });
+$('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && started) { race.setMode(sel, b.dataset.m); drawAll(true); } });
+$('comps').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  pickComp[sel] = b.dataset.c;
+  const c = car(sel);
+  if (c.pendingPit) race.orderPit(sel, pickComp[sel]);
+  drawAll(true);
+});
+$('box').addEventListener('click', () => {
+  if (!started) return;
+  const c = car(sel);
+  if (c.pendingPit) race.cancelPit(sel); else race.orderPit(sel, pickComp[sel]);
+  drawAll(true);
+});
+$('auto').addEventListener('click', () => { race.setAuto(sel, !car(sel).auto); drawAll(true); });
+$('gapMode').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  gapMode = b.dataset.g;
+  for (const x of $('gapMode').children) x.classList.toggle('on', x === b);
+  drawAll(true);
+});
+$('go').addEventListener('click', () => {
+  if (finishedShown) {
+    $('dTitle').textContent = '示範大獎賽 · 正賽';
+    $('res').hidden = true;
+    $('dBody').innerHTML = '<p id="gridLine"></p>';
+    newRace();
+    $('go').textContent = '開始比賽';
+    return;
+  }
+  $('veil').hidden = true;
+  started = true; paused = false;
+  drawAll(true);
+});
+document.addEventListener('keydown', (e) => { if (e.code === 'Space' && started && e.target === document.body) { e.preventDefault(); paused = !paused; drawAll(true); } });
+
+newRace();
+window.__pw = { get race() { return race; }, get snap() { return snap; } };
+requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(frame); });
+</script>
+</body>
+</html>
