@@ -42,6 +42,9 @@ PLAY_COMPOUNDS = {      # rain tyres: intermediate and full wet
     "I": {"offset_s": 0.0, "deg_s_per_lap": 0.05, "cliff_lap": 45, "cliff_s_per_lap2": 0.03, "wet": True},
     "W": {"offset_s": 0.0, "deg_s_per_lap": 0.04, "cliff_lap": 50, "cliff_s_per_lap2": 0.03, "wet": True},
 }
+# Driver "sixth sense" (0-100): how well he reads what only he can feel from the seat - this set of
+# tyres, the first drops of rain, the state of the car ahead. A design value; no real data measures it.
+PLAY_SENSE = {"CHE": 88, "FEL": 62}
 PLAY_COHESION = {"Vortex": 0.9, "Helix": 0.85, "Kestrel": 0.8, "Aurora": 0.6, "Meridian": 0.7, "Titan": 0.75,
                  "Nova": 0.65, "Orion": 0.7, "Falcon": 0.6, "Zenith": 0.55, "Cobalt": 0.5}
 
@@ -111,7 +114,8 @@ def world_json(data_path=ROOT / "data" / "demo_season.json", play: bool = False)
     for d in w.drivers:
         drivers.append({"code": d.code, "num": d.num, "team": d.team.name, "pace": d.pace,
                         "consistency": d.consistency, "tyre_mgmt": d.tyre_mgmt, "racecraft": d.racecraft,
-                        "aggression": d.aggression, "player": d.player})
+                        "aggression": d.aggression, "player": d.player,
+                        **({"sense": PLAY_SENSE.get(d.code, 70)} if play else {})})
     compounds = {k: {f: v for f, v in asdict(c).items() if f != "code"} for k, c in w.compounds.items()}
     if play:
         compounds.update(PLAY_COMPOUNDS)
