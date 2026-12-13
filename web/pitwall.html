@@ -89,9 +89,9 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
   <svg id="track" viewBox="0 0 760 470" role="img" aria-label="賽道地圖，顯示各車位置">
     <path d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#1E242E" stroke-width="30" stroke-linejoin="round"/>
     <path id="line" d="M150 90 H560 L650 130 L680 210 L620 260 L470 250 L400 300 L420 370 L340 410 H150 L80 350 V150 L120 90 Z" fill="none" stroke="#3A4250" stroke-width="18" stroke-linejoin="round"/>
-    <path d="M170 116 H520" stroke="#56606F" stroke-width="2" stroke-dasharray="3 5"/>
+    <path d="M150 90 C160 104 165 116 180 116 H410 C450 116 470 104 500 90" fill="none" stroke="#56606F" stroke-width="2" stroke-dasharray="3 5"/>
     <line x1="150" y1="72" x2="150" y2="108" stroke="#E8ECF2" stroke-width="3"/>
-    <g fill="#7C8796" font-size="14"><text x="140" y="60">起點</text><text x="300" y="138">維修通道</text></g>
+    <g fill="#7C8796" font-size="14"><text x="140" y="60">起點</text><text x="262" y="138">維修通道</text></g>
     <g id="dots"></g>
   </svg>
   <svg id="tv" viewBox="-5 -5 260 160" visibility="hidden" aria-hidden="true"></svg>
@@ -158,8 +158,9 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .opt.on .k{color:var(--acc)}
 .opt small{font-size:12px;color:var(--mute)}
 .opt .e{text-align:right;font:500 16px 'Barlow Condensed',sans-serif;white-space:nowrap}
-#swap{height:40px;border:1px solid #3A4250;border-radius:8px;background:transparent;font-size:13px}
-#swap:disabled{opacity:.4;cursor:default}#modeNote,#compNote,#boxNote,#rule{min-height:36px}#rule.off{visibility:hidden}
+.ord{min-height:40px;border:1px solid #3A4250;border-radius:8px;background:transparent;font-size:13px;padding:6px 10px}
+.ord:disabled{opacity:.4;cursor:default}
+.ord.live{border-color:var(--red);color:#FF8A8A}#modeNote,#compNote,#boxNote,#rule,#stopNote{min-height:36px}#rule.off{visibility:hidden}
 .warn{color:var(--amber)}
 </style>
 <aside id="side" aria-label="車手狀態同指令">
@@ -203,7 +204,15 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
     <div id="compNote" class="note"></div>
     <button id="box">本圈入站</button>
     <div id="boxNote" class="note"></div>
-    <button id="swap">隊令</button>
+    <div style="display:flex;align-items:center;gap:10px">
+      <span class="mute" style="width:34px;font-size:12px">換胎<br>手法</span>
+      <div id="stopMode" class="seg" role="group" aria-label="換胎手法" style="flex:1;grid-template-columns:repeat(2,minmax(0,1fr))">
+        <button data-f="0">穩陣</button><button data-f="1">搏快</button>
+      </div>
+    </div>
+    <div id="stopNote" class="note"></div>
+    <button id="lunge" class="ord">強攻前車三圈（有風險）</button>
+    <button id="swap" class="ord">隊令</button>
   </div>
 </aside>
 
@@ -280,6 +289,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
       <li>揀車手，再改<b style="color:var(--text)">跑法</b>或者叫佢<b style="color:var(--text)">本圈入站</b>。</li>
       <li><b style="color:var(--text)">無線電</b>一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
       <li><b style="color:var(--text)">策略</b>一格列出幾個方案同預計名次，撳一下就照做。</li>
+      <li>有啲嘢工程師計唔到，要你自己判斷：車手對輪胎嘅感覺、截聽到嘅對手情報、強攻同搏快換胎呢類風險指令。</li>
       <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
       <li>安全車出動時入站，蝕嘅時間少啲，但會失位。</li>
       <li>有精華（超車、入站、意外）時，賽道中間會出電視畫面重演。</li>
@@ -335,8 +345,12 @@ function drawTrack() {
     const g = dotEl[c.code];
     if (c.dnf) { g.setAttribute('visibility', 'hidden'); continue; }
     let x, y;
+    const F1 = 0.2, PX0 = 160, PX1 = 410;      // pit lane runs beside the straight; the exit road rejoins by F1 of the lap
     if (c.inPit && c.pitTotal > 0) {
-      x = 175 + 340 * (1 - c.pitLeft / c.pitTotal); y = 116;
+      x = PX0 + (PX1 - PX0) * (1 - c.pitLeft / c.pitTotal); y = 116;
+    } else if (c.pitOut && !c.finished && c.frac < F1) {
+      const p = line.getPointAtLength(c.frac * LEN), u = c.frac / F1;
+      x = PX1 + (p.x - PX1) * u; y = 116 + (p.y - 116) * u * u;
     } else {
       const p = line.getPointAtLength((c.finished ? 0 : c.frac) * LEN);
       x = p.x; y = p.y;
@@ -428,6 +442,13 @@ function drawSide() {
 
   drawOptions(c);
   drawSwap(c, live);
+  for (const b of $('stopMode').children) b.classList.toggle('on', (b.dataset.f === '1') === c.fastStop);
+  const M = world.model;
+  $('stopNote').textContent = c.fastStop ? `搏快：停站快約 ${M.fast_stop_gain_s} 秒，但出錯機會由 ${Math.round(M.pit_slow_prob * 100)}% 升到 ${Math.round(M.pit_slow_prob * M.fast_stop_risk_factor * 100)}%（出錯蝕 2 至 8 秒）。` : '穩陣：正常換胎。差距好窄先值得搏快。';
+  const lg = $('lunge');
+  lg.disabled = !live || snap.sc || c.inPit;
+  lg.classList.toggle('live', c.lunge > 0);
+  lg.textContent = c.lunge > 0 ? `強攻中，仲有 ${c.lunge} 圈` : '強攻前車三圈（有風險）';
   $('auto').textContent = c.auto ? '開' : '關';
   $('auto').classList.toggle('on', c.auto);
   $('autoNote').textContent = c.auto ? '按計劃同安全車情況自動入站' : '只有你叫先會入站';
@@ -480,7 +501,7 @@ function drawSwap(c, live) {
 
 // ---- radio: the engineer's advice and the drivers' questions -----------
 let inbox = {}, mem = {}, advLap = {}, scPrev = false, autoPause = true, pausedByRadio = false;
-const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale']);
+const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale', 'intel', 'feel']);
 function post(m) {
   if (!m) return;
   inbox[m.code] = m;
@@ -509,6 +530,7 @@ function act(code, a) {
   else if (a[0] === 'stay') race.stayOut(code);
   else if (a[0] === 'mode') { race.setMode(code, a[1]); me.revertAt = a[2] ? race.byCode[code].lap + a[2] : null; }
   else if (a[0] === 'letby') { if (race.orderLetBy(a[1]) === 'refused') say(race.byCode[code].lap + 1, 'e', `${a[1]} 唔肯讓路。`, 'mine'); }
+  else if (a[0] === 'lunge') race.orderLunge(code, a[1]);
   else if (a[0] === 'plan') { race.setPlan(code, a[1]); if (!race.byCode[code].auto) race.setAuto(code, true); }
 }
 function drawInbox() {
@@ -518,7 +540,8 @@ function drawInbox() {
     return `<div class="rm${PAUSE_KINDS.has(m.kind) ? '' : ' soft'}"><div class="rh"><span class="n">${c.num}</span><b style="color:var(--text);font-weight:600">${m.code} ${NAMES[m.code] || ''}</b><span>${m.from === 'driver' ? '車手無線電' : '工程師'} · 第 ${m.lap + 1} 圈 · P${c.pos}</span></div>`
       + `<div class="rt">${m.from === 'driver' ? '「' + esc(m.text) + '」' : esc(m.text)}</div>`
       + (m.rec ? `<div class="rr"><b>工程師</b>　${esc(m.rec)}</div>` : '')
-      + `<div class="rb">${m.choices.map((ch, i) => `<button class="${i === 0 ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`).join('')}</div></div>`;
+      + (m.noRec ? `<div class="rr" style="color:#FF8A8A">呢個工程師計唔到，冇建議。由你決定。</div>` : '')
+      + `<div class="rb">${m.choices.map((ch, i) => `<button class="${i === 0 && !m.noRec ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`).join('')}</div></div>`;
   }).join('') : `<div class="note">暫時冇嘢要你決定。車手有嘢問、工程師有建議（入站時機、undercut、安全車、隊令）會喺呢度出現，橙色掣係工程師嘅建議。</div>`;
 }
 
@@ -581,6 +604,12 @@ function comment(lap, text) {
     if (isMine(X) || posOf(X) <= 3) tvAdd({kind: 'pit', A: X, o, k, t, cap: `${X} 入站 · ${TNAME[o]} → ${TNAME[k]} · ${t} 秒`, pri: isMine(X) ? 3 : 1});
   } else if ((m = text.match(/^(\w+) mistake, loses ([\d.]+)s$/))) {
     if (isMine(m[1]) || (posOf(m[1]) <= 5 && +m[2] >= 2)) say(lap, 'a', any([`${m[1]} 喺彎心滑咗一下，蝕咗 ${m[2]} 秒。`, `${m[1]} 鎖死前輪衝闊咗，蝕 ${m[2]} 秒。`]), isMine(m[1]) ? 'mine' : '');
+  } else if ((m = text.match(/^(\w+) lunges at (\w+) and hits the wall$/))) {
+    say(lap, 'a', `${m[1]} 強攻 ${m[2]}，遲煞入彎，煞唔切！`, 'big');
+  } else if ((m = text.match(/^(\w+) locks up attacking (\w+), loses ([\d.]+)s$/))) {
+    say(lap, 'a', `${m[1]} 強攻 ${m[2]} 鎖死前輪，衝闊咗，蝕 ${m[3]} 秒，仲磨平咗條胎。`, isMine(m[1]) ? 'mine' : '');
+  } else if ((m = text.match(/^\[pit wall\] (\w+): lunge (\d+)$/))) {
+    say(lap, 'w', `${m[1]}，呢 ${m[2]} 圈有機會就搏，風險我負責。`, 'mine');
   } else if ((m = text.match(/^(\w+) retires \(collision with (\w+)\)$/))) {
     say(lap, 'a', `${m[1]} 被 ${m[2]} 撞到，兩架車都要退出！`, 'big');
   } else if ((m = text.match(/^(\w+) retires \((.+)\)$/))) {
@@ -793,6 +822,8 @@ $('opts').addEventListener('click', (e) => {
   else act(sel, ['plan', o.plan]);
   drawAll(true);
 });
+$('stopMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { race.setFastStop(sel, b.dataset.f === '1'); drawAll(true); } });
+$('lunge').addEventListener('click', () => { if (started) { act(sel, ['lunge', 3]); drawAll(true); } });
 $('swap').addEventListener('click', () => {
   const mate = race.mateOf(sel);
   if (mate && started) act(sel, ['letby', mate.d.code]);

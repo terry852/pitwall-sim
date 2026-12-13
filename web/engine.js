@@ -209,6 +209,18 @@
       return best;
     }
 
+    /* Like restOfRace, but always finds a way to the flag, with as many stops
+       as the tyres need: [compound now, [[lapsFromNow, compound], ...]]. */
+    finishPlan(lapsLeft, used, first) {
+      const o = this.restOfRace(lapsLeft, used, first);
+      if (o) return [o[1], o[2]];
+      const now = first || this.hardest;
+      const run = Math.max(1, Math.min(this.life[now], lapsLeft - 1));
+      if (lapsLeft - run < 1) return [now, []];
+      const rest = this.finishPlan(lapsLeft - run, new Set([...used, now]));
+      return [now, [[run, rest[0]]].concat(rest[1].map(([n, k]) => [run + n, k]))];
+    }
+
     stayOut(compound, age, lap, planned) {
       const cost = this.cost, max = 2 * this.N + 1;
       let total = 0.0, start = lap, comp = compound;
@@ -246,6 +258,9 @@
       playerCall: false,   // the pending stop was ordered by the pit wall
       letBy: null,         // team order: {code, until} this car lets that team-mate through
       noAttack: null,      // team order: {code, until} this car does not attack that team-mate
+      setLife: 1.0,        // this set of tyres against the nominal one (hidden; the driver feels it first)
+      fastStop: false,     // the crew goes for a quick stop: faster, but far more likely to go wrong
+      lungeUntil: 0,       // the driver takes big risks to pass until this lap
     };
   }
 
@@ -300,6 +315,7 @@
         c.tyres = new Tyres(this.t, this.w.compounds, wear, m);
         c.plan = c.tyres.plan(rng);
         c.compound = c.plan[0];
+        this._newSet(c);
         c.launch += m.start_launch_shift[c.compound] || 0.0;
         c.compoundsUsed.add(c.compound);
         c.lapTarget = this._lapTarget(c);
@@ -311,6 +327,20 @@
     }
 
     // ---- pace ------------------------------------------------------
+    /* Play option (model.tyre_set_sigma, off in the calibrated data): no two
+       sets of tyres are the same. A poor set wears faster and gives up
+       earlier; the engineer only knows the nominal tyre. */
+    _newSet(c) {
+      const sigma = this.m.tyre_set_sigma || 0;
+      c.setLife = sigma > 0 ? Math.exp(this.rng.gauss(0, sigma)) : 1.0;
+    }
+
+    _compound(c) {
+      const comp = this.w.compounds[c.compound];
+      if (c.setLife === 1.0) return comp;
+      return Object.assign({}, comp, { cliff_lap: comp.cliff_lap * c.setLife, deg_s_per_lap: comp.deg_s_per_lap * (2 - c.setLife) });
+    }
+
     _lapTarget(c) {
       const m = this.m;
       if (this.scLapsLeft > 0) {
@@ -320,7 +350,7 @@
       const mode = this.modes[c.mode];
       const paceBonus = (c.energy > 3 || mode.pace_s > 0) ? mode.pace_s : 0.1;
       const clean = this.t.base_lap_s + carDelta(c.d.team, this.t) + paceDelta(c.d, m) + c.form
-        + tyreTime(this.w.compounds[c.compound], c.tyreAge, c.tyreWear, m)
+        + tyreTime(this._compound(c), c.tyreAge, c.tyreWear, m)
         + c.fuel * this.t.fuel_effect_s_per_kg + paceBonus + c.ease;
       c.cleanTarget = clean;
       let lt = clean + this.rng.gauss(0, lapSigma(c.d, m));
@@ -432,7 +462,22 @@
         const p = m.overtake_base + Math.max(0.0, adv - threshold) * m.overtake_per_s
           + m.overtake_drs_bonus * this.t.drs_zones
           + (c.d.racecraft - ahead.d.racecraft) / 100 * m.overtake_racecraft;
-        success = this.rng.random() < Math.max(m.overtake_min, Math.min(m.overtake_max, p));
+        const lunge = c.lungeUntil > c.lap;
+        success = this.rng.random() < Math.max(m.overtake_min, Math.min(m.overtake_max, p + (lunge ? m.lunge_bonus : 0)));
+        if (lunge && !success) {
+          // a move that did not come off: sometimes it costs time, now and then the race
+          const x = this.rng.random();
+          if (x < m.lunge_crash_prob) {
+            c.retireKind = "crash";
+            c.retireAt = c.dist;
+            this.log(c.lap + 1, `${c.d.code} lunges at ${ahead.d.code} and hits the wall`);
+          } else if (x < m.lunge_crash_prob + m.lunge_lockup_prob) {
+            const loss = this.rng.uniform(1.5, 3.5);
+            c.lapTarget += loss;
+            c.tyreWear += 1.5;
+            this.log(c.lap + 1, `${c.d.code} locks up attacking ${ahead.d.code}, loses ${loss.toFixed(1)}s`);
+          }
+        }
       }
       if (!success) return ahead.dist - FOLLOW_GAP_M;
       c.overtakes += 1;
@@ -578,7 +623,7 @@
         }
       }
       if (nxt && c.lap >= nxt[0]) { c.pendingPit = nxt[1]; return; }
-      const comp = this.w.compounds[c.compound];
+      const comp = this._compound(c);
       if (c.tyreWear > comp.cliff_lap + 3 && lapsLeft > 5) {
         const option = c.tyres.restOfRace(lapsLeft, c.compoundsUsed);
         if (option) {
@@ -596,15 +641,15 @@
       if (c.playerCall) {
         // the pit wall chose the tyre: the engineer re-plans the rest of the race around it
         const lapsLeft = this.t.laps - c.lap;
-        const option = c.tyres.restOfRace(lapsLeft, c.compoundsUsed, c.pendingPit);
-        const later = option ? option[2].map(([n, k]) => [c.lap + n, k]) : [];
+        const later = c.tyres.finishPlan(lapsLeft, c.compoundsUsed, c.pendingPit)[1].map(([n, k]) => [c.lap + n, k]);
         c.plan = c.plan.slice(0, 1 + c.stops).concat([[c.lap, c.pendingPit]], later);
         c.playerCall = false;
       }
       const loss = this.t.pit_loss_s * (this.scLapsLeft > 0 ? this.t.pit_loss_sc_factor : 1.0);
       const base = m.pit_stationary_base_s;
       let stationary = base + (1 - c.d.team.pit_crew) * m.pit_crew_spread_s + Math.abs(this.rng.gauss(0, m.pit_sigma_s));
-      if (this.rng.random() < m.pit_slow_prob) {
+      if (c.fastStop) stationary = Math.max(1.8, stationary - m.fast_stop_gain_s);
+      if (this.rng.random() < m.pit_slow_prob * (c.fastStop ? m.fast_stop_risk_factor : 1)) {
         stationary += this.rng.uniform(m.pit_slow_min_s, m.pit_slow_max_s);
         this.log(c.lap, `${c.d.code} slow stop`);
       }
@@ -617,6 +662,7 @@
       c.compoundsUsed.add(c.compound);
       c.tyreAge = 0;
       c.tyreWear = 0.0;
+      this._newSet(c);
       c.stops += 1;
       c.pendingPit = null;
     }
@@ -662,6 +708,23 @@
       if (!c) return false;
       c.auto = !!on;
       this.log(c.lap + 1, `[pit wall] ${code}: strategy ${on ? "engineer" : "manual"}`);
+      return true;
+    }
+
+    /* Risk order: the driver throws the car at every chance to pass, for `laps` laps. */
+    orderLunge(code, laps) {
+      const c = this.byCode[code];
+      if (!c || c.dnf || c.finished) return false;
+      c.lungeUntil = c.lap + laps;
+      this.log(c.lap + 1, `[pit wall] ${code}: lunge ${laps}`);
+      return true;
+    }
+
+    /* Risk order: the crew goes for a quick stop. */
+    setFastStop(code, on) {
+      const c = this.byCode[code];
+      if (!c) return false;
+      c.fastStop = !!on;
       return true;
     }
 
@@ -739,6 +802,7 @@
           pendingPit: c.pendingPit, plan: c.plan, used: Array.from(c.compoundsUsed), ease: c.ease,
           gapAhead: c.gapAhead === undefined ? null : c.gapAhead, gapBehind: c.gapBehind === undefined ? null : c.gapBehind,
           aheadCode: c.aheadCode || null, behindCode: c.behindCode || null, overtakes: c.overtakes,
+          pitOut: c.pitOutLap, fastStop: c.fastStop, lunge: c.lungeUntil > c.lap ? c.lungeUntil - c.lap : 0,
           life: c.tyres.life, letBy: c.letBy ? c.letBy.code : null,
         };
       });

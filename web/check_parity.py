@@ -41,9 +41,9 @@ class _Race:
         return self._order
 
 
-def js_races(n, first_seed, dt):
+def js_races(n, first_seed, dt, play=False):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump(world_json(), f)
+        json.dump(world_json(play=play), f)
     out = subprocess.run(["node", str(ROOT / "web" / "run_node.js"), f.name, str(n), str(first_seed), str(dt)],
                          capture_output=True, text=True, check=True).stdout
     by = {}
@@ -60,6 +60,7 @@ if __name__ == "__main__":
     ap.add_argument("--races", type=int, default=240)
     ap.add_argument("--seed", type=int, default=30000)
     ap.add_argument("--dt", type=float, default=0.5)
+    ap.add_argument("--play", action="store_true", help="also measure the playable page's settings")
     a = ap.parse_args()
     cols = {}
     targets = json.loads((ROOT / "calibrate" / "targets.json").read_text())
@@ -67,4 +68,6 @@ if __name__ == "__main__":
         cols["real"] = targets["lap_data"]["pooled"]
     cols["python"] = metrics.measure(sim_runs.run(ROOT / "data" / "demo_season.json", a.races, dt=a.dt, first_seed=a.seed))
     cols["browser"] = metrics.measure(js_races(a.races, a.seed, a.dt))
+    if a.play:      # the playable page's extra option: tyre sets that differ from one another
+        cols["play"] = metrics.measure(js_races(a.races, a.seed, a.dt, play=True))
     print(compare.table(cols))

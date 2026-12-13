@@ -19,7 +19,7 @@ from web.export_world import world_json  # noqa: E402
 if __name__ == "__main__":
     html = (ROOT / "web" / "pitwall.html").read_text(encoding="utf-8")
     engine = (ROOT / "web" / "engine.js").read_text(encoding="utf-8")
-    world = json.dumps(world_json(), ensure_ascii=False).replace("</", "<\\/")
+    world = json.dumps(world_json(play=True), ensure_ascii=False).replace("</", "<\\/")
     assert "/*__ENGINE__*/" in html and "/*__WORLD__*/null" in html
     engineer = (ROOT / "web" / "engineer.js").read_text(encoding="utf-8")
     assert "/*__ENGINEER__*/" in html

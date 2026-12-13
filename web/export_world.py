@@ -13,8 +13,16 @@ if str(ROOT) not in sys.path:
 from sim.models import MODES, load_world  # noqa: E402
 
 
-def world_json(data_path=ROOT / "data" / "demo_season.json") -> dict:
+# Options of the playable page that are not in the calibrated simulator:
+# risk orders for the pit wall and tyre sets that differ from one another.
+PLAY_RISK = {"fast_stop_gain_s": 0.8, "fast_stop_risk_factor": 4.0,
+             "lunge_bonus": 0.18, "lunge_crash_prob": 0.02, "lunge_lockup_prob": 0.08}
+PLAY_WORLD = {"tyre_set_sigma": 0.12}
+
+
+def world_json(data_path=ROOT / "data" / "demo_season.json", play: bool = False) -> dict:
     w = load_world(data_path)
+    w.model = {**w.model, **PLAY_RISK, **(PLAY_WORLD if play else {})}
     teams = {}
     for name, t in w.teams.items():
         teams[name] = {k: v for k, v in asdict(t).items() if k != "name"}
@@ -29,4 +37,4 @@ def world_json(data_path=ROOT / "data" / "demo_season.json") -> dict:
 
 
 if __name__ == "__main__":
-    json.dump(world_json(), sys.stdout, ensure_ascii=False)
+    json.dump(world_json(play="--play" in sys.argv), sys.stdout, ensure_ascii=False)

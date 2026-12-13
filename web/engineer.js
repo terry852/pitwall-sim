@@ -47,9 +47,8 @@
     const left = T.N - lap, life = T.life[comp] - age;
     if (life >= left && used.size >= 2) return [];
     const stopLap = lap + Math.max(1, Math.min(life, left - 1));
-    const opt = T.restOfRace(T.N - stopLap, used);
-    if (!opt) return [[stopLap, T.hardest]];
-    return [[stopLap, opt[1]]].concat(opt[2].map(([n, k]) => [stopLap + n, k]));
+    const [k0, later] = T.finishPlan(T.N - stopLap, used);
+    return [[stopLap, k0]].concat(later.map(([n, k]) => [stopLap + n, k]));
   }
 
   const effAge = (c) => Math.round(c.tyreWear / c.tyres.wearPerLap);
@@ -86,17 +85,16 @@
     const cand = [];
     let planA = fix(c.plan.slice(1 + c.stops));
     if (c.pendingPit) {
-      const o = T.restOfRace(N - next, c.compoundsUsed, c.pendingPit);
-      planA = [[next, c.pendingPit]].concat(o ? o[2].map(([n, k]) => [next + n, k]) : []);
+      planA = [[next, c.pendingPit]].concat(T.finishPlan(N - next, c.compoundsUsed, c.pendingPit)[1].map(([n, k]) => [next + n, k]));
     }
     cand.push({ id: "A", name: c.pendingPit ? "已叫入站" : "按計劃", plan: planA });
     if (c.pitLeft <= 0 && N - next >= 2 && !c.pendingPit) {
-      const o = T.restOfRace(N - next, c.compoundsUsed);
-      if (o) cand.push({ id: "B", name: sc ? "安全車入站" : "而家入站", plan: [[next, o[1]]].concat(o[2].map(([n, k]) => [next + n, k])) });
+      const o = T.finishPlan(N - next, c.compoundsUsed);
+      cand.push({ id: "B", name: sc ? "安全車入站" : "而家入站", plan: [[next, o[0]]].concat(o[1].map(([n, k]) => [next + n, k])) });
       const late = guessPlan(T, c.compound, age, c.lap, c.compoundsUsed);
       cand.push({ id: "C", name: "盡量延遲", plan: late });
-      const soft = T.restOfRace(N - next, c.compoundsUsed, "S");
-      if (soft) cand.push({ id: "D", name: "換軟胎搏殺", plan: [[next, "S"]].concat(soft[2].map(([n, k]) => [next + n, k])) });
+      const soft = T.finishPlan(N - next, c.compoundsUsed, "S");
+      cand.push({ id: "D", name: "換軟胎搏殺", plan: [[next, "S"]].concat(soft[1].map(([n, k]) => [next + n, k])) });
     }
     const seen = new Set(), options = [];
     for (const o of cand) {
@@ -138,8 +136,8 @@
     const toCliff = (comp.cliff_lap - c.tyreWear) / (T.wearPerLap * modes[c.mode].wear);
     const future = c.plan.slice(1 + c.stops);
     const nextStop = future.length ? future[0] : null;
-    const fresh = left > 2 ? T.restOfRace(left - 1, c.compoundsUsed) : null;
-    const pitK = fresh ? fresh[1] : (nextStop ? nextStop[1] : T.hardest);
+    const fresh = left > 2 ? T.finishPlan(left - 1, c.compoundsUsed) : null;
+    const pitK = fresh ? fresh[0] : (nextStop ? nextStop[1] : T.hardest);
     // what stopping now costs over the whole race, against the current plan (seconds; null = cannot stop now)
     let nowCost;
     const pitNowCost = () => {
@@ -196,12 +194,12 @@
     if (ahead && ahead !== mate && gA !== null && gA < 3.2 && left > 8 && c.tyreAge >= 7 && ahead.tyreAge >= 6
         && fresh && !c.pendingPit && !cool("undercut", 5)) {
       let gain = 0;
-      for (let j = 0; j < 2; j++) gain += inc(T, c.compound, age + 1 + j) - inc(T, fresh[1], 1 + j);
+      for (let j = 0; j < 2; j++) gain += inc(T, c.compound, age + 1 + j) - inc(T, fresh[0], 1 + j);
       const pc = gain - gA > 0.3 ? pitNowCost() : null;
       if (pc && pc.delta <= 1.5) {      // only when stopping now does not cost the race
         return msg("eng", "undercut", `Undercut 機會：${ahead.d.code} 喺前面 ${gA.toFixed(1)} 秒，套${TN[ahead.compound]}已經 ${ahead.tyreAge} 圈。`,
-          `而家入站換${TN[fresh[1]]}，新胎兩圈可以賺約 ${gain.toFixed(1)} 秒，夠過佢；成場計${pc.delta < -0.5 ? '仲快約 ' + (-pc.delta).toFixed(0) + ' 秒' : '差唔多'}。未計出站會唔會塞車。`,
-          [pitChoice(fresh[1]), { label: "唔使，照計劃", act: ["none"] }]);
+          `而家入站換${TN[fresh[0]]}，新胎兩圈可以賺約 ${gain.toFixed(1)} 秒，夠過佢；成場計${pc.delta < -0.5 ? '仲快約 ' + (-pc.delta).toFixed(0) + ' 秒' : '差唔多'}。未計出站會唔會塞車。`,
+          [pitChoice(fresh[0]), { label: "唔使，照計劃", act: ["none"] }]);
       }
     }
 
@@ -210,6 +208,41 @@
       return msg("driver", "tyres", "後胎開始滑，仲要撐幾多圈？",
         `套${TN[c.compound]}大約 ${Math.max(0, Math.floor(toCliff))} 圈後圈速會急跌。建議入站。`,
         [pitChoice(pitK), { label: "保胎撐多幾圈", act: ["mode", "conserve"] }]);
+    }
+
+    // --- things the engineer cannot work out: the player decides ---------
+    // 1. overheard radio: a rival near us is about to stop (right about three times in four)
+    if (left > 8 && c.tyreAge >= 5 && !c.pendingPit && !cool("intel", 4)) {
+      for (const [r, g, lim] of [[ahead, gA, 3.0], [behind, gB, 2.5]]) {
+        if (!r || r === mate || g === null || g > lim) continue;
+        const nx = r.plan[1 + r.stops];
+        const real = !!nx && nx[0] === r.lap + 2;
+        const pc = pitNowCost();
+        if (!pc || pc.delta > 3) continue;          // too far from our own stop to be worth a gamble
+        if (real ? Math.random() < 0.8 : Math.random() < 0.025) {
+          const mm = msg("eng", "intel", `情報：截聽到 ${r.d.team.name} 嘅無線電，${r.d.code} 準備下圈入站。`,
+            `呢類情報大約四次準三次，我核實唔到。搶先本圈入站可以${r === ahead ? ' undercut 佢' : '唔畀佢 undercut'}` + (pc ? `；成場計${pc.delta > 0.5 ? '慢約 ' + pc.delta.toFixed(0) + ' 秒' : '差唔多'}。` : '。'),
+            [{ label: `搶先本圈入站換${TN[pitK]}`, act: ["pit", pitK] }, { label: "唔理", act: ["none"] }]);
+          mm.noRec = true;
+          return mm;
+        }
+      }
+    }
+    // 2. the driver's feel for this set of tyres, before it shows in the lap times
+    if (c.tyreAge === 5 && nextStop && left > 8 && mem.feelStint !== c.stops) {
+      mem.feelStint = c.stops;
+      const noise = Math.exp(0.04 * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random()));
+      const est = c.setLife * noise, life = T.life[c.compound];
+      if (est > 1.08 || est < 0.92) {
+        const n = Math.max(2, Math.round(Math.abs(est - 1) * life));
+        const good = est > 1;
+        const lapTo = good ? Math.min(N - 2, nextStop[0] + n) : Math.max(next, nextStop[0] - n);
+        const mm = msg("driver", "feel", good ? "呢套胎感覺好好，應該撐得耐過預期。" : "呢套胎唔對路，抓地跌得快過平時。",
+          "數據要多幾圈先睇得出，而家我計唔到。車手嘅感覺通常準，但唔係次次。",
+          [{ label: good ? `延遲 ${n} 圈入站` : `提早 ${n} 圈入站`, act: ["plan", [[lapTo, nextStop[1]]].concat(future.slice(1))] }, { label: "照計劃", act: ["none"] }]);
+        mm.noRec = true;
+        return mm;
+      }
     }
 
     // --- planned stop is close -----------------------------------------
@@ -233,7 +266,7 @@
     if (mem.stuck >= 3 && c.mode !== "attack" && c.energy > 30 && !cool("stuck", 6)) {
       // worth burning tyres only when this set is coming off soon anyway
       const soon = left <= 6 || (nextStop && nextStop[0] - lap <= 5);
-      const go = [{ label: "攻擊三圈", act: ["mode", "attack", 3] }, { label: "推進三圈", act: ["mode", "push", 3] }];
+      const go = [{ label: "攻擊三圈", act: ["mode", "attack", 3] }, { label: "強攻三圈（有風險）", act: ["lunge", 3] }];
       const hold = { label: "保持", act: ["none"] };
       return msg("driver", "stuck", `跟咗 ${ahead.d.code} 幾圈都過唔到。可唔可以用多啲電攻？`,
         soon ? `呢套胎就嚟換，可以搏。攻擊每圈快 ${Math.abs(modes.attack.pace_s).toFixed(2)} 秒，電池 ${Math.round(c.energy)}%。`
