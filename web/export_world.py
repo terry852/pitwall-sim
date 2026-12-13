@@ -45,6 +45,9 @@ PLAY_COMPOUNDS = {      # rain tyres: intermediate and full wet
 # Driver "sixth sense" (0-100): how well he reads what only he can feel from the seat - this set of
 # tyres, the first drops of rain, the state of the car ahead. A design value; no real data measures it.
 PLAY_SENSE = {"CHE": 88, "FEL": 62}
+# Chief engineer's ability (0-100): how close his suggested set-up is to the best, and how
+# reliable his worries about the player's changes are. 72 is a typical team. A design value.
+PLAY_CHIEF_ENGINEER = {"Aurora": 72}
 PLAY_COHESION = {"Vortex": 0.9, "Helix": 0.85, "Kestrel": 0.8, "Aurora": 0.6, "Meridian": 0.7, "Titan": 0.75,
                  "Nova": 0.65, "Orion": 0.7, "Falcon": 0.6, "Zenith": 0.55, "Cobalt": 0.5}
 
@@ -127,6 +130,7 @@ def world_json(data_path=ROOT / "data" / "demo_season.json", play: bool = False)
         compounds.update(PLAY_COMPOUNDS)
         for name, t in teams.items():
             t["crew_cohesion"] = PLAY_COHESION.get(name, 0.7)
+            t["chief_engineer"] = PLAY_CHIEF_ENGINEER.get(name, 72)
     track = asdict(w.track)
     out = {"track": track, "compounds": compounds, "teams": teams, "drivers": drivers, "model": w.model, "modes": MODES}
     if play:

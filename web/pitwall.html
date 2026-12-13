@@ -986,9 +986,10 @@ function openWeekend(t, seed) {
   for (const code of mine) {
     const d = world.drivers.find((x) => x.code === code);
     const cond = SU.weekend(t, seed, d.team.name);
-    const base = SU.baseline(t, cond, d, seed);
+    const skill = d.team.chief_engineer === undefined ? 72 : d.team.chief_engineer;
+    const base = SU.baseline(t, cond, d, seed, skill);
     const pace = t.base_lap_s + S * (PitwallEngine.carDelta(d.team, t) + (world.model.driver_pace_ref - d.pace) * world.model.driver_pace_s_per_point);
-    wk.cars[code] = { d, cond, base, setup: { ...base }, runs: [], left: RUNS_PER_CAR, pace, S, rng: new PitwallEngine.RNG((seed * 7919 + d.num) >>> 0) };
+    wk.cars[code] = { d, cond, base, skill, setup: { ...base }, runs: [], left: RUNS_PER_CAR, pace, S, rng: new PitwallEngine.RNG((seed * 7919 + d.num) >>> 0) };
   }
   suSel = mine[0];
 }
@@ -1006,6 +1007,21 @@ function engineerRead(r, k) {
   }
   return out.join(' ');
 }
+function chiefSays(k) {
+  const changed = SU.SETUP_KEYS.some((key) => k.setup[key] !== k.base[key]);
+  const trust = k.skill >= 85 ? '判斷好少錯' : k.skill >= 65 ? '判斷大致可靠，間中會錯' : '判斷成日錯，要自己睇數據';
+  const head = `<b style="color:var(--text);font-weight:600">首席工程師</b>（能力 ${k.skill}：${trust}）`;
+  if (!changed) return `<div class="run">${head}<br>呢套係我建議嘅設定。我嘅建議唔一定最好，試車睇數據先知。</div>`;
+  const who = k.d.code, list = SU.concerns(k.setup, k.base, wk.t, k.cond, k.d, wk.seed, k.skill).map((c) => {
+    if (c.kind === 'floor') return '滿油起步嗰陣我驚會擦地：車身太低或者彈簧太軟。擦地會慢，仲容易失控。';
+    if (c.kind === 'understeer') return `我估架車會推頭，${who} 唔鍾意咁嘅平衡，前胎亦會蝕得快。`;
+    if (c.kind === 'oversteer') return `我估車尾會太鬆。${who} 可能控制唔到，失誤機會高，後胎蝕得快。`;
+    if (c.kind === 'wear') return `我估輪胎損耗會比我嗰套多約 ${Math.round(c.size * 100)}%，正賽可能要多入一次站。`;
+    if (c.kind === 'speed') return `我估直路極速會比我嗰套慢約 ${Math.round(c.size)} km/h，難超車，亦易被人超。`;
+    return `${SU_TEXT[c.key][0]}改成 ${k.setup[c.key]}，我估每圈慢約 ${c.size.toFixed(2)} 秒，建議改返去 ${k.base[c.key]} 附近。`;
+  });
+  return `<div class="run">${head}<br>` + (list.length ? list.map((x) => `<span class="q">⚠ ${esc(x)}</span>`).join('<br>') : '暫時冇擔心嘅地方。') + `</div>`;
+}
 function showPractice() {
   view = 'practice';
   const t = wk.t, k = wk.cars[suSel], c = k.cond;
@@ -1017,7 +1033,7 @@ function showPractice() {
   const best = { short: Math.min(...k.runs.filter((r) => r.program === 'short').map((r) => r.lap)), long: Math.min(...k.runs.filter((r) => r.program === 'long').map((r) => r.lap)) };
   const rows = SU.SETUP_KEYS.map((key) => {
     const v = k.setup[key], ch = v !== k.base[key];
-    return `<div class="su"><span><b>${SU_TEXT[key][0]}</b>${suHelp ? `<small>${SU_TEXT[key][1]}</small>` : ''}</span>`
+    return `<div class="su"><span><b>${SU_TEXT[key][0]}</b><small>工程師建議 ${k.base[key]}${ch ? `，你改咗 ${v > k.base[key] ? '+' : ''}${v - k.base[key]}` : ''}</small>${suHelp ? `<small>${SU_TEXT[key][1]}</small>` : ''}</span>`
       + `<button data-su="${key}" data-d="-1" ${v <= SU.CLICK_MIN ? 'disabled' : ''} aria-label="${SU_TEXT[key][0]}減一格">−</button><span class="v${ch ? ' ch' : ''}">${v}</span>`
       + `<button data-su="${key}" data-d="1" ${v >= SU.CLICK_MAX ? 'disabled' : ''} aria-label="${SU_TEXT[key][0]}加一格">+</button></div>`;
   }).join('');
@@ -1033,6 +1049,7 @@ function showPractice() {
     + `<p style="line-height:1.6">今個週末：<b style="color:var(--text)">${heat}</b>、<b style="color:var(--text)">${wind}</b>；路面<b style="color:var(--text)">${bump}</b>。</p>`
     + `<div class="seg" id="suWho" style="grid-template-columns:repeat(${mine.length},minmax(0,1fr))">${mine.map((code) => `<button data-code="${code}" class="${code === suSel ? 'on' : ''}">${code} ${NAMES[code] || ''} · 剩 ${wk.cars[code].left} 次</button>`).join('')}</div>`
     + `<div>${rows}</div>`
+    + chiefSays(k)
     + `<button class="more" id="suHelpBtn">${suHelp ? '收埋全部說明 ▴' : '顯示全部說明（每項加減嘅好處壞處） ▾'}</button>`
     + `<div class="two"><button data-run="short" ${k.left ? '' : 'disabled'}>短途試車<small>低油，睇排位速度</small></button><button data-run="long" ${k.left ? '' : 'disabled'}>長途試車<small>重油，睇正賽節奏同輪胎</small></button></div>`
     + `<div class="two"><button data-act="base">返回工程師起步設定</button><button data-act="mate">抄隊友而家嘅設定</button></div>`

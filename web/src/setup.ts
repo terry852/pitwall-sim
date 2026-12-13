@@ -226,14 +226,16 @@ function reference(track: Track, cond: Conditions, d: Driver, seed: number): Ref
   return { quali: sq / n, race: mr, wear: sw / n, risk: sk / n, qualiBest, raceBest, raceSd: Math.sqrt(Math.max(0, sr2 / n - mr * mr)) };
 }
 
-/** The set-up the team's engineers would arrive at on their own: as good as a typical rival's. */
-export function baseline(track: Track, cond: Conditions, d: Driver, seed: number): Setup {
+/** The set-up the team's engineers would arrive at on their own. skill: the chief engineer's ability, 0-100;
+ *  left out (or 72) it is as good as a typical rival's, higher is closer to the best. */
+export function baseline(track: Track, cond: Conditions, d: Driver, seed: number, skill = 72): Setup {
   const q = best(track, cond, d, "quali"), r = best(track, cond, d, "race");
   let h = 0;
   for (const ch of d.code) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   const rng = new RNG((Math.imul(seed, 362437) ^ h) >>> 0);
+  const miss = 0.55 + 2.5 * (1 - skill / 100);          // clicks he is typically out by; 1.25 at 72
   const s = {} as Setup;
-  for (const k of SETUP_KEYS) s[k] = clampClick(0.35 * q[k] + 0.65 * r[k] + rng.gauss(0, 1.25));
+  for (const k of SETUP_KEYS) s[k] = clampClick(0.35 * q[k] + 0.65 * r[k] + rng.gauss(0, miss));
   return s;
 }
 
@@ -332,4 +334,55 @@ export function practiceRun(s: Setup, program: "short" | "long", track: Track, c
     rearTemp: 0.9 * Math.max(0, -off) + 0.5 * (cond.heat - 0.5) - 0.4 * u(s.press) + rng.gauss(0, 0.08),
     feedback, hint,
   };
+}
+
+// ---- the chief engineer's worries about a set-up -----------------------------
+
+export interface Concern {
+  kind: "floor" | "understeer" | "oversteer" | "wear" | "speed" | "pace";
+  /** the adjustment he blames, when he blames one */
+  key?: SetupKey;
+  /** what he believes the size is (clicks, %, km/h or seconds, by kind) */
+  size: number;
+  /** whether the worry is real; for the checking tools only, never shown */
+  truth: boolean;
+}
+
+/* What the chief engineer says about the player's set-up against the one he
+   suggested. He works from his own estimate of each effect, which is off by
+   an amount that depends on his ability (0-100). The same set-up always gets
+   the same answer, so asking twice tells the player nothing new. */
+export function concerns(s: Setup, suggested: Setup, track: Track, cond: Conditions, d: Driver, seed: number, skill: number): Concern[] {
+  let h = seed | 0;
+  for (const k of SETUP_KEYS) h = Math.imul(h ^ (s[k] + 31 * suggested[k]), 16777619);
+  for (const ch of d.code) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rng = new RNG(h >>> 0);
+  const blur = 1.5 * (1 - skill / 100);                 // 0.42 at 72, 0.9 at 40, 0.08 at 95
+  const seen = (x: number, noise: number) => x + rng.gauss(0, noise * blur);
+  const out: Concern[] = [];
+  const full = evaluate(s, track, cond, d, 1), race = evaluate(s, track, cond, d, 0.6), quali = evaluate(s, track, cond, d, 0.05);
+  const ref = evaluate(suggested, track, cond, d, 0.6);
+  const off = race.balance - driverTaste(d);
+
+  const floor = seen(full.bottoming, 0.06);
+  if (floor > 0.03) out.push({ kind: "floor", size: floor, truth: full.bottoming > 0.03 });
+  const bal = seen(off, 0.25);
+  if (bal > 0.2) out.push({ kind: "understeer", size: bal, truth: off > 0.2 });
+  if (bal < -0.2) out.push({ kind: "oversteer", size: -bal, truth: off < -0.2 });
+  const wear = seen(race.wear / ref.wear - 1, 0.10);
+  if (wear > 0.06) out.push({ kind: "wear", size: wear, truth: race.wear / ref.wear - 1 > 0.06 });
+  const kmh = 36 * (race.drag - ref.drag);
+  const slow = seen(kmh, 6);
+  if (slow > 4) out.push({ kind: "speed", size: slow, truth: kmh > 4 });
+  // the one change he likes least, if he thinks it costs real time in both trims
+  let worst: Concern | null = null;
+  for (const k of SETUP_KEYS) {
+    if (s[k] === suggested[k]) continue;
+    const back = { ...s, [k]: suggested[k] };
+    const cost = Math.min(race.time - evaluate(back, track, cond, d, 0.6).time, quali.time - evaluate(back, track, cond, d, 0.05).time);
+    const c = seen(cost, 0.12);
+    if (c > 0.08 && (!worst || c > worst.size)) worst = { kind: "pace", key: k, size: c, truth: cost > 0.08 };
+  }
+  if (worst) out.push(worst);
+  return out;
 }
