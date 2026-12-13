@@ -244,6 +244,8 @@
       // live orders from the pit wall (not in the Python engine)
       auto: true,          // the engineer runs the pit strategy
       playerCall: false,   // the pending stop was ordered by the pit wall
+      letBy: null,         // team order: {code, until} this car lets that team-mate through
+      noAttack: null,      // team order: {code, until} this car does not attack that team-mate
     };
   }
 
@@ -407,6 +409,17 @@
       const m = this.m;
       if (this.scLapsLeft > 0) return Math.max(c.dist, Math.min(nw, ahead.dist - m.sc_queue_gap_m));
       if (nw < ahead.dist - FOLLOW_GAP_M) return nw;
+      if (ahead.letBy && ahead.letBy.code === c.d.code) {
+        // team order: the car ahead moves over and does not fight back
+        ahead.noAttack = { code: c.d.code, until: ahead.lap + 6 };
+        ahead.letBy = null;
+        this.log(c.lap + 1, `${ahead.d.code} lets ${c.d.code} through`);
+        return Math.max(nw, ahead.dist + PASS_GAP_M);
+      }
+      if (c.noAttack && c.noAttack.code === ahead.d.code) {
+        if (c.lap < c.noAttack.until) return ahead.dist - FOLLOW_GAP_M;
+        c.noAttack = null;
+      }
       const key = `${c.d.code}|${ahead.d.code}|${c.lap}`;
       if (this.attempts.has(key)) return ahead.dist - FOLLOW_GAP_M;
       this.attempts.add(key);
@@ -458,6 +471,7 @@
       c.fuel = Math.max(0.0, c.fuel - this.t.fuel_burn_kg_per_lap);
       c.energy = Math.max(0.0, Math.min(100.0, c.energy + mode.energy));
 
+      if (c.letBy && c.lap >= c.letBy.until) c.letBy = null;
       if (c.lap > this.leaderLaps) {
         this.leaderLaps = c.lap;
         this._leaderLap();
@@ -651,6 +665,48 @@
       return true;
     }
 
+    /* Replace the engineer's future stops: [[lap, compound], ...]. */
+    setPlan(code, later) {
+      const c = this.byCode[code];
+      if (!c || c.dnf || c.finished) return false;
+      c.plan = c.plan.slice(0, 1 + c.stops).concat(later.map(([lap, k]) => [lap, k]));
+      c.pendingPit = null;
+      c.playerCall = false;
+      return true;
+    }
+
+    /* Stay out under this safety car: the engineer will not call a cheap stop. */
+    stayOut(code) {
+      const c = this.byCode[code];
+      if (!c) return false;
+      c.scCalled = true;
+      if (c.pendingPit && !c.playerCall) c.pendingPit = null;
+      this.log(c.lap + 1, `[pit wall] ${code}: stay out`);
+      return true;
+    }
+
+    mateOf(code) {
+      const c = this.byCode[code];
+      return c ? this.cars.find((o) => o !== c && o.d.team === c.d.team) || null : null;
+    }
+
+    /* Team order: ask `code` to let its team-mate through. A driver can refuse
+       (more likely the more aggressive he is, and when a podium is at stake). */
+    orderLetBy(code) {
+      const c = this.byCode[code], mate = this.mateOf(code);
+      if (!c || !mate || c.dnf || c.finished || mate.dnf || mate.finished) return "na";
+      const pos = this.runningOrder().indexOf(c) + 1;
+      const refuse = 0.35 * c.d.aggression / 100 + (pos <= 3 && this.t.laps - c.lap <= 8 ? 0.2 : 0);
+      this.log(c.lap + 1, `[pit wall] ${code}: let ${mate.d.code} through`);
+      if (this.rng.random() < refuse) {
+        this.log(c.lap + 1, `[radio] ${code}: refuses team order`);
+        return "refused";
+      }
+      c.letBy = { code: mate.d.code, until: c.lap + 3 };
+      if (this.scLapsLeft === 0 && c.pitLeft <= 0) c.lapTarget += 1.0;     // he lifts to let the other car close up
+      return "ok";
+    }
+
     // ---- output ----------------------------------------------------
     log(lap, text) { this.events.push([this.time, lap, text]); }
 
@@ -683,7 +739,7 @@
           pendingPit: c.pendingPit, plan: c.plan, used: Array.from(c.compoundsUsed), ease: c.ease,
           gapAhead: c.gapAhead === undefined ? null : c.gapAhead, gapBehind: c.gapBehind === undefined ? null : c.gapBehind,
           aheadCode: c.aheadCode || null, behindCode: c.behindCode || null, overtakes: c.overtakes,
-          life: c.tyres.life,
+          life: c.tyres.life, letBy: c.letBy ? c.letBy.code : null,
         };
       });
       return {

@@ -21,7 +21,11 @@ if __name__ == "__main__":
     engine = (ROOT / "web" / "engine.js").read_text(encoding="utf-8")
     world = json.dumps(world_json(), ensure_ascii=False).replace("</", "<\\/")
     assert "/*__ENGINE__*/" in html and "/*__WORLD__*/null" in html
-    html = html.replace("/*__ENGINE__*/", engine.replace("</script", "<\\/script")).replace("/*__WORLD__*/null", world)
+    engineer = (ROOT / "web" / "engineer.js").read_text(encoding="utf-8")
+    assert "/*__ENGINEER__*/" in html
+    html = (html.replace("/*__ENGINE__*/", engine.replace("</script", "<\\/script"))
+            .replace("/*__ENGINEER__*/", engineer.replace("</script", "<\\/script"))
+            .replace("/*__WORLD__*/null", world))
     out = ROOT / "web" / "dist"
     out.mkdir(exist_ok=True)
     (out / "index.html").write_text(html, encoding="utf-8")

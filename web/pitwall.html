@@ -18,8 +18,8 @@ button{font-family:inherit;cursor:pointer;color:inherit}
 .ttl{font-weight:600}
 .mute{color:var(--mute)}
 #app{max-width:1440px;margin:0 auto;padding:10px;display:flex;flex-direction:column;gap:10px}
-#cols{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"track" "side" "timing" "feed"}
-@media(min-width:1100px){#app{padding:14px 16px;gap:12px}#cols{gap:12px;grid-template-columns:290px minmax(0,1fr) 352px;grid-template-areas:"timing track side" "timing feed side"}}
+#cols{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);grid-template-areas:"track" "radio" "side" "timing" "feed"}
+@media(min-width:1100px){#app{padding:14px 16px;gap:12px}#cols{gap:12px;grid-template-columns:290px minmax(0,1fr) 352px;grid-template-areas:"timing track side" "timing radio side" "timing feed side";grid-template-rows:auto auto 1fr}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -100,6 +100,30 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 </section>
 
 <style>
+#radio{grid-area:radio;min-width:0}
+#inbox{display:flex;flex-direction:column;gap:10px}
+.rm{background:var(--soft);border:1px solid var(--acc);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rm.soft{border-color:var(--line)}
+.rh{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.rh .n{min-width:26px;height:22px;border-radius:5px;background:var(--acc);color:var(--accText);display:inline-flex;align-items:center;justify-content:center;font:700 15px 'Barlow Condensed',sans-serif}
+.rt{font-size:15px;line-height:1.5}
+.rr{font-size:13px;line-height:1.5;color:var(--mute)}
+.rr b{color:var(--amber);font-weight:500}
+.rb{display:flex;flex-wrap:wrap;gap:8px}
+.rb button{flex:1 1 30%;min-height:42px;border-radius:8px;border:1px solid #3A4250;background:transparent;font-size:14px;padding:6px 10px}
+.rb button.rec{background:var(--acc);border-color:var(--acc);color:var(--accText);font-weight:600}
+#apBtn{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--mute)}
+#apBtn.on{border-color:var(--green);color:var(--green)}
+</style>
+<section id="radio" class="panel card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <span class="ttl">無線電 · 要你決定</span>
+    <span class="mute" style="font-size:12px;display:flex;align-items:center;gap:8px">有決定時暫停<button id="apBtn" class="on">開</button></span>
+  </div>
+  <div id="inbox"></div>
+</section>
+
+<style>
 #side{grid-area:side;display:flex;flex-direction:column;gap:10px;min-width:0}
 .card{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 #who{display:flex;gap:6px}
@@ -127,7 +151,15 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 .sw button.on{border-color:var(--green);color:var(--green)}
 .note{font-size:12px;color:var(--mute);line-height:1.5}
 /* fixed heights: buttons must not move under the finger when the text changes */
-#plan{min-height:64px}#modeNote,#compNote,#boxNote,#rule{min-height:36px}#rule.off{visibility:hidden}
+#opts{min-height:186px;display:flex;flex-direction:column;gap:6px}
+.opt{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;background:var(--soft);border:1px solid transparent;border-radius:8px;padding:8px 10px;min-height:56px;line-height:1.4}
+.opt.on{border-color:var(--acc)}
+.opt .k{font:700 16px 'Barlow Condensed',sans-serif;color:var(--mute)}
+.opt.on .k{color:var(--acc)}
+.opt small{font-size:12px;color:var(--mute)}
+.opt .e{text-align:right;font:500 16px 'Barlow Condensed',sans-serif;white-space:nowrap}
+#swap{height:40px;border:1px solid #3A4250;border-radius:8px;background:transparent;font-size:13px}
+#swap:disabled{opacity:.4;cursor:default}#modeNote,#compNote,#boxNote,#rule{min-height:36px}#rule.off{visibility:hidden}
 .warn{color:var(--amber)}
 </style>
 <aside id="side" aria-label="車手狀態同指令">
@@ -148,7 +180,8 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 
   <div class="panel card">
     <span class="ttl">策略</span>
-    <div id="plan" style="background:var(--soft);border:1px solid var(--acc);border-radius:8px;padding:8px 10px;line-height:1.6"></div>
+    <div id="opts"></div>
+    <div class="note">預計名次係估算：按各車近幾圈速度同輪胎圈數推算，未計塞車同意外。撳一個方案就照做。</div>
     <div class="sw"><span>由工程師叫入站<br><span class="mute" style="font-size:12px" id="autoNote"></span></span><button id="auto"></button></div>
     <div id="rule" class="note warn off">未用過第二種輪胎。規則要求正賽最少用兩種。</div>
   </div>
@@ -170,6 +203,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
     <div id="compNote" class="note"></div>
     <button id="box">本圈入站</button>
     <div id="boxNote" class="note"></div>
+    <button id="swap">隊令</button>
   </div>
 </aside>
 
@@ -244,6 +278,8 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
     <ul>
       <li>右上角可以暫停同轉速度。</li>
       <li>揀車手，再改<b style="color:var(--text)">跑法</b>或者叫佢<b style="color:var(--text)">本圈入站</b>。</li>
+      <li><b style="color:var(--text)">無線電</b>一格會彈出車手嘅問題同工程師嘅建議，比賽會暫停等你決定；橙色掣係工程師推薦。</li>
+      <li><b style="color:var(--text)">策略</b>一格列出幾個方案同預計名次，撳一下就照做。</li>
       <li>唔落指令都得：工程師會按賽前計劃叫入站。</li>
       <li>安全車出動時入站，蝕嘅時間少啲，但會失位。</li>
       <li>有精華（超車、入站、意外）時，賽道中間會出電視畫面重演。</li>
@@ -255,6 +291,7 @@ header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:c
 </div></div>
 
 <script>/*__ENGINE__*/</script>
+<script>/*__ENGINEER__*/</script>
 <script>
 const WORLD_RAW = /*__WORLD__*/null;
 const TEAM = {Aurora:'#FF8A1F',Vortex:'#3B82F6',Helix:'#10B981',Kestrel:'#E11D48',Meridian:'#A855F7',Titan:'#EAB308',Nova:'#06B6D4',Orion:'#F472B6',Falcon:'#94A3B8',Zenith:'#84CC16',Cobalt:'#6366F1'};
@@ -389,7 +426,8 @@ function drawSide() {
   $('fuVal').textContent = c.fuel.toFixed(0) + ' kg';
   $('fuBar').style.width = (c.fuel / world.track.fuel_start_kg * 100) + '%';
 
-  $('plan').innerHTML = planText(c);
+  drawOptions(c);
+  drawSwap(c, live);
   $('auto').textContent = c.auto ? '開' : '關';
   $('auto').classList.toggle('on', c.auto);
   $('autoNote').textContent = c.auto ? '按計劃同安全車情況自動入站' : '只有你叫先會入站';
@@ -417,6 +455,71 @@ function drawSide() {
   box.textContent = c.inPit ? '入站中…' : c.pendingPit ? `已通知：過線入站換${TNAME[c.pendingPit]} · 撳一下取消` : '本圈入站';
   $('boxNote').textContent = snap.sc ? '安全車期間：入站蝕約 ' + (world.track.pit_loss_s * world.track.pit_loss_sc_factor).toFixed(0) + ' 秒嘅賽道位置，但全場拉埋咗，容易失位。'
     : '正常入站大約蝕 ' + (world.track.pit_loss_s + 0).toFixed(0) + ' 秒。指令喺車手過起點線時執行。';
+}
+
+// ---- strategy options with projected finishing positions -------------
+let projKey = '', proj = null;
+function drawOptions(c) {
+  const rc = race.byCode[c.code];
+  const key = [c.code, c.lap, snap.sc, c.pendingPit, c.stops, c.inPit, JSON.stringify(rc.plan), snap.over].join('|');
+  if (key !== projKey) { projKey = key; proj = PitwallEngineer.project(race, c.code); }
+  if (!proj) { $('opts').innerHTML = `<div class="opt on"><span class="k">–</span><span>${planText(c)}</span><span></span></div>`; return; }
+  $('opts').innerHTML = proj.options.map((o, i) => {
+    const d = o.delta;
+    const diff = i === 0 ? '' : Math.abs(d) < 0.5 ? '差唔多' : (d < 0 ? '快 ' : '慢 ') + Math.abs(d).toFixed(0) + ' 秒';
+    return `<button class="opt${i === 0 ? ' on' : ''}" data-i="${i}"><span class="k">${o.letter}</span><span><b style="font-weight:600">${o.name}</b>${proj.best === o && proj.options.length > 1 ? ' <span style="color:var(--green);font-size:12px">工程師推薦</span>' : ''}<br><small>${esc(o.text)}${o.legal ? '' : ' · 未用第二種胎'}</small></span><span class="e">預計 P${o.pos}<br><small>${diff}</small></span></button>`;
+  }).join('');
+}
+function drawSwap(c, live) {
+  const mate = race.mateOf(c.code), b = $('swap');
+  const ms = mate ? car(mate.d.code) : null;
+  const can = live && ms && !ms.dnf && !ms.finished && ms.pos === c.pos - 1 && !snap.sc;
+  b.disabled = !can || ms.letBy === c.code;
+  b.textContent = !ms ? '隊令' : (ms.dnf || ms.finished) ? `隊令：${ms.code} 已經唔喺賽道` : ms.letBy === c.code ? `已叫 ${ms.code} 讓路，等緊機會` : can ? `隊令：叫 ${ms.code} 讓路畀 ${c.code}` : `隊令：${ms.code} 唔喺 ${c.code} 正前面`;
+}
+
+// ---- radio: the engineer's advice and the drivers' questions -----------
+let inbox = {}, mem = {}, advLap = {}, scPrev = false, autoPause = true, pausedByRadio = false;
+const PAUSE_KINDS = new Set(['sc', 'covered', 'overcut', 'undercut', 'tyres', 'mate', 'stuck', 'finale']);
+function post(m) {
+  if (!m) return;
+  inbox[m.code] = m;
+  say(m.lap + 1, m.from === 'driver' ? 'd' : 'e', (m.from === 'driver' ? m.code + '：' : m.code + ' ') + m.text, 'mine');
+  if (PAUSE_KINDS.has(m.kind)) sel = m.code;
+  if (autoPause && !paused && PAUSE_KINDS.has(m.kind)) { paused = true; pausedByRadio = true; }
+}
+function radioTick() {
+  const sc = race.scLapsLeft > 0;
+  for (const code of mine) {
+    const rc = race.byCode[code];
+    mem[code] = mem[code] || {};
+    if (sc && !scPrev) post(PitwallEngineer.advise(race, code, mem[code], 'sc'));
+    if (rc.lap === advLap[code]) continue;
+    advLap[code] = rc.lap;
+    const me = mem[code];
+    if (me.revertAt && rc.lap >= me.revertAt) { me.revertAt = null; race.setMode(code, 'standard'); }
+    if (inbox[code] && (rc.lap > inbox[code].lap || rc.dnf || rc.finished)) delete inbox[code];
+    if (!inbox[code]) post(PitwallEngineer.advise(race, code, me));
+  }
+  scPrev = sc;
+}
+function act(code, a) {
+  const me = mem[code] = mem[code] || {};
+  if (a[0] === 'pit') race.orderPit(code, a[1]);
+  else if (a[0] === 'stay') race.stayOut(code);
+  else if (a[0] === 'mode') { race.setMode(code, a[1]); me.revertAt = a[2] ? race.byCode[code].lap + a[2] : null; }
+  else if (a[0] === 'letby') { if (race.orderLetBy(a[1]) === 'refused') say(race.byCode[code].lap + 1, 'e', `${a[1]} 唔肯讓路。`, 'mine'); }
+  else if (a[0] === 'plan') { race.setPlan(code, a[1]); if (!race.byCode[code].auto) race.setAuto(code, true); }
+}
+function drawInbox() {
+  const items = mine.map((c) => inbox[c]).filter(Boolean);
+  $('inbox').innerHTML = items.length ? items.map((m) => {
+    const c = car(m.code);
+    return `<div class="rm${PAUSE_KINDS.has(m.kind) ? '' : ' soft'}"><div class="rh"><span class="n">${c.num}</span><b style="color:var(--text);font-weight:600">${m.code} ${NAMES[m.code] || ''}</b><span>${m.from === 'driver' ? '車手無線電' : '工程師'} · 第 ${m.lap + 1} 圈 · P${c.pos}</span></div>`
+      + `<div class="rt">${m.from === 'driver' ? '「' + esc(m.text) + '」' : esc(m.text)}</div>`
+      + (m.rec ? `<div class="rr"><b>工程師</b>　${esc(m.rec)}</div>` : '')
+      + `<div class="rb">${m.choices.map((ch, i) => `<button class="${i === 0 ? 'rec' : ''}" data-code="${m.code}" data-i="${i}">${esc(ch.label)}</button>`).join('')}</div></div>`;
+  }).join('') : `<div class="note">暫時冇嘢要你決定。車手有嘢問、工程師有建議（入站時機、undercut、安全車、隊令）會喺呢度出現，橙色掣係工程師嘅建議。</div>`;
 }
 
 // ---- gap chart -------------------------------------------------------
@@ -453,7 +556,7 @@ function drawGaps() {
 // Three voices built from what happens in the race: the lead commentator
 // calls the action, the analyst explains it, the pit reporter covers stops.
 const WHY = {crash:'撞車', mechanical:'機械故障', 'stopped car':'有車停喺賽道', incident:'賽道事故'};
-const SPK = {a:['主播 家明','#E8ECF2'], b:['評述 Marco','#FFB020'], p:['維修區 阿欣','#3DD68C'], w:['你（維修牆）','#FF8A1F']};
+const SPK = {a:['主播 家明','#E8ECF2'], b:['評述 Marco','#FFB020'], p:['維修區 阿欣','#3DD68C'], w:['你（維修牆）','#FF8A1F'], e:['工程師','#FFB020'], d:['車手','#FFB066']};
 const any = (list) => list[Math.floor(Math.random() * list.length)];
 const posOf = (code) => { const c = car(code); return c ? c.pos : 99; };
 const isMine = (...codes) => codes.some((c) => mine.includes(c));
@@ -499,6 +602,9 @@ function comment(lap, text) {
   else if ((m = text.match(/^\[pit wall\] (\w+): stay out$/))) say(lap, 'w', `${m[1]}，取消入站，留喺賽道。`, 'mine');
   else if ((m = text.match(/^\[pit wall\] (\w+): mode (\w+)$/))) say(lap, 'w', `${m[1]}，跑法改為${MNAME[m[2]]}。`, 'mine');
   else if ((m = text.match(/^\[pit wall\] (\w+): strategy (\w+)$/))) say(lap, 'w', `${m[1]}：${m[2] === 'engineer' ? '入站交返畀工程師決定。' : '入站由我親自叫。'}`, 'mine');
+  else if ((m = text.match(/^\[pit wall\] (\w+): let (\w+) through$/))) say(lap, 'w', `${m[1]}，${m[2]} 快過你，讓佢過。`, 'mine');
+  else if ((m = text.match(/^\[radio\] (\w+): refuses team order$/))) say(lap, 'd', `${m[1]}：「我唔慢，等我自己跑！」`, 'mine');
+  else if ((m = text.match(/^(\w+) lets (\w+) through$/))) say(lap, 'a', `隊令！${m[1]} 讓開，${m[2]} 上前。`, 'mine');
   else if (text.startsWith('Grid: ')) {
     const g = text.slice(6).split(' ');
     say(0, 'a', `歡迎收睇示範大獎賽。${g[0]} 頭位起步，${g[1]} 第二，${g[2]} 第三。`);
@@ -613,13 +719,16 @@ function showResults() {
 
 // ---- loop ------------------------------------------------------------
 function drawAll(force) {
+  const wasPaused = paused;
+  if (started) radioTick();
+  if (paused && !wasPaused) force = true;      // a radio call just stopped the clock: show it now
   snap = race.snapshot();
   recordGaps();
   drawTrack();
   const now = performance.now();
   if (force || now - lastTable > 200) {
     lastTable = now;
-    drawHeader(); drawTiming(); drawSide(); drawGaps(); drawFeed();
+    drawHeader(); drawTiming(); drawSide(); drawGaps(); drawFeed(); drawInbox();
   }
   if (snap.over && !finishedShown && !tvOn && !tvQueue.length) { drawHeader(); showResults(); }
 }
@@ -639,6 +748,7 @@ function frame(t) {
 function newRace() {
   const seed = (Date.now() % 1000000) + 1;
   race = new PitwallEngine.Race(world, seed, 0.1);
+  inbox = {}; mem = {}; advLap = {}; scPrev = false; pausedByRadio = false; projKey = '';
   seenEvents = 0; lines = []; lastCallLap = 0; tvQueue = []; tvUntil = 0; hist = {}; lastLap = {}; pickComp = {}; pickStint = {}; finishedShown = false; acc = 0; started = false; paused = true;
   $('feed').innerHTML = ''; $('ticker').innerHTML = '';
   $('seed').textContent = ' 比賽編號 ' + seed + '。';
@@ -654,16 +764,42 @@ function newRace() {
 $('speed').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.id === 'pause') { if (started) paused = !paused; }
+  if (b.id === 'pause') { if (started) { paused = !paused; pausedByRadio = false; } }
   else {
     speed = +b.dataset.x;
     for (const x of $('speed').querySelectorAll('[data-x]')) x.classList.toggle('on', x === b);
-    if (started) paused = false;
+    if (started) { paused = false; pausedByRadio = false; }
   }
   drawAll(true);
 });
+$('inbox').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const m = inbox[b.dataset.code];
+  if (!m) return;
+  sel = m.code;
+  act(m.code, m.choices[+b.dataset.i].act);
+  delete inbox[m.code];
+  if (pausedByRadio && !mine.some((c) => inbox[c] && PAUSE_KINDS.has(inbox[c].kind))) { paused = false; pausedByRadio = false; }
+  drawAll(true);
+});
+$('apBtn').addEventListener('click', () => { autoPause = !autoPause; $('apBtn').textContent = autoPause ? '開' : '關'; $('apBtn').classList.toggle('on', autoPause); });
+$('opts').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !proj || !started) return;
+  const o = proj.options[+b.dataset.i];
+  if (o.letter === 'A') { if (!race.byCode[sel].auto) race.setAuto(sel, true); }
+  else if (o.now) race.orderPit(sel, o.plan[0][1]);
+  else act(sel, ['plan', o.plan]);
+  drawAll(true);
+});
+$('swap').addEventListener('click', () => {
+  const mate = race.mateOf(sel);
+  if (mate && started) act(sel, ['letby', mate.d.code]);
+  drawAll(true);
+});
 $('who').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.code; drawAll(true); } });
-$('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && started) { race.setMode(sel, b.dataset.m); drawAll(true); } });
+$('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && started) { act(sel, ['mode', b.dataset.m]); drawAll(true); } });
 $('comps').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
