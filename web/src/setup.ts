@@ -74,6 +74,8 @@ export interface Evaluation {
 
 /** Overall size of set-up effects on lap time (design value; see the note at the top). */
 const SCALE = 0.7;
+/** How far, in clicks, a perfect engineer's first set-up is from the best. */
+const START_MISS = 1.7;
 const u = (click: number) => (click - 6) / 5;                 // click 1..11 → -1..1
 const clampClick = (x: number) => Math.max(CLICK_MIN, Math.min(CLICK_MAX, Math.round(x)));
 
@@ -226,14 +228,15 @@ function reference(track: Track, cond: Conditions, d: Driver, seed: number): Ref
   return { quali: sq / n, race: mr, wear: sw / n, risk: sk / n, qualiBest, raceBest, raceSd: Math.sqrt(Math.max(0, sr2 / n - mr * mr)) };
 }
 
-/** The set-up the team's engineers would arrive at on their own. skill: the chief engineer's ability, 0-100;
- *  left out (or 72) it is as good as a typical rival's, higher is closer to the best. */
+/** The set-up the team's engineers bring to first practice. skill: the chief engineer's ability, 0-100. */
 export function baseline(track: Track, cond: Conditions, d: Driver, seed: number, skill = 72): Setup {
   const q = best(track, cond, d, "quali"), r = best(track, cond, d, "race");
   let h = 0;
   for (const ch of d.code) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   const rng = new RNG((Math.imul(seed, 362437) ^ h) >>> 0);
-  const miss = 0.55 + 2.5 * (1 - skill / 100);          // clicks he is typically out by; 1.25 at 72
+  // clicks he is typically out by before any running. Rivals end practice about 1.25 clicks out; a typical
+  // engineer (72) starts further away and gets there by the end of practice (see docs/calibration-report.md)
+  const miss = START_MISS + 3.0 * (1 - skill / 100);
   const s = {} as Setup;
   for (const k of SETUP_KEYS) s[k] = clampClick(0.35 * q[k] + 0.65 * r[k] + rng.gauss(0, miss));
   return s;
@@ -317,7 +320,7 @@ export function practiceRun(s: Setup, program: "short" | "long", track: Track, c
   let feedback = "架車幾好，冇乜大問題。";
   if (hint && bestGain > 0.02) {
     // a driver with a poor feel for the car points at the wrong thing some of the time
-    if (rng.random() > 0.15 + 0.85 * fq) {
+    if (rng.random() > 0.05 + 0.75 * fq) {
       const other = moves[Math.floor(rng.random() * moves.length)];
       hint = { key: other.key, dir: other.dir };
     }
@@ -384,5 +387,45 @@ export function concerns(s: Setup, suggested: Setup, track: Track, cond: Conditi
     if (c > 0.08 && (!worst || c > worst.size)) worst = { kind: "pace", key: k, size: c, truth: cost > 0.08 };
   }
   if (worst) out.push(worst);
+  return out;
+}
+
+// ---- the chief engineer's advice after a run ---------------------------------
+
+export interface Advice {
+  key: SetupKey;
+  dir: 1 | -1;
+  /** seconds a lap he believes the click is worth */
+  gain: number;
+  /** whether the click really helps; for the checking tools only, never shown */
+  truth: boolean;
+}
+
+/* After a run the chief engineer reads the data and names up to two one-click
+   changes. He ranks them by his own estimate of each, which is off by an
+   amount that depends on his ability; the same set-up and kind of run always
+   get the same advice. */
+export function advice(s: Setup, program: "short" | "long", track: Track, cond: Conditions, d: Driver, seed: number, skill: number): Advice[] {
+  let h = (seed | 0) ^ (program === "short" ? 0x51ed27 : 0x7a11c3);
+  for (const k of SETUP_KEYS) h = Math.imul(h ^ s[k], 16777619);
+  for (const ch of d.code) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rng = new RNG(h >>> 0);
+  const blur = 1.5 * (1 - skill / 100);
+  const fuel = program === "short" ? 0.08 : 0.65;
+  const cost = (x: Evaluation) => program === "short" ? x.time : raceCost(x);
+  const now = cost(evaluate(s, track, cond, d, fuel));
+  const seen: Advice[] = [];
+  for (const k of SETUP_KEYS) for (const dir of [1, -1] as const) {
+    const v = s[k] + dir;
+    if (v < CLICK_MIN || v > CLICK_MAX) continue;
+    const real = now - cost(evaluate({ ...s, [k]: v }, track, cond, d, fuel));
+    seen.push({ key: k, dir, gain: real + rng.gauss(0, 0.2 * blur), truth: real > 0 });
+  }
+  seen.sort((a, b) => b.gain - a.gain);
+  const out: Advice[] = [];
+  for (const a of seen) {
+    if (a.gain < 0.025 || out.length === 2) break;
+    if (!out.some((o) => o.key === a.key)) out.push(a);
+  }
   return out;
 }
